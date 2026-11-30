@@ -23,8 +23,15 @@ class ManifestTests(unittest.TestCase):
         schema = yaml.safe_load((root / "manifest.schema.yaml").read_bytes())
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
-        manifest = yaml.safe_load((root / "testdata/published-install-manifest.yaml").read_bytes())
+        published = (root / "testdata/published-install-manifest.yaml").read_bytes()
+        self.assertFalse(any(isinstance(token, (yaml.AnchorToken, yaml.AliasToken))
+                             for token in yaml.scan(published)))
+        manifest = yaml.safe_load(published)
         validator.validate(manifest)
+        settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
+        for role in ("seed", "site"):
+            self.assertEqual(manifest[role + "Bundle"]["installTimeSettings"],
+                             settings["common"] + settings.get(role, []))
         seed = copy.deepcopy(manifest)
         del seed["siteBundle"]
         validator.validate(seed)

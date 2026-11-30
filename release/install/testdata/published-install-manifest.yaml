@@ -48,18 +48,15 @@ seedBundle:
       chart: ./charts/nvke-controller-post.tgz
       digest: sha256:9f28c9056ed5668a22586122bcc61f810c5f410bd1b558f012121554a3f1b999
   installTimeSettings:
-  - &id001
-    from: clusterName
+  - from: clusterName
     to:
       component: spire
       path: global.spire.clusterName
-  - &id002
-    from: spire.trustDomain
+  - from: spire.trustDomain
     to:
       component: spire
       path: global.spire.trustDomain
-  - &id003
-    from: spire.trustDomain
+  - from: spire.trustDomain
     to:
       component: nvke-controller
       path: spiffe.trustDomain
@@ -105,9 +102,18 @@ siteBundle:
       chart: ./charts/nvke-controller.tgz
       digest: sha256:31de84e131aa420f36eee67cc98a1b5f341f5765bb39ae26b2b69e981eba1a09
   installTimeSettings:
-  - *id001
-  - *id002
-  - *id003
+  - from: clusterName
+    to:
+      component: spire
+      path: global.spire.clusterName
+  - from: spire.trustDomain
+    to:
+      component: spire
+      path: global.spire.trustDomain
+  - from: spire.trustDomain
+    to:
+      component: nvke-controller
+      path: spiffe.trustDomain
   - from: site.controlPlaneEndpoint
     to:
       component: nvke-controller

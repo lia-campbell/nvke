@@ -40,12 +40,16 @@ for role in seed site; do
   cosign sign "${signing[@]}" "$repository@$digest"
 done
 python3 - "$stage" "$registry" <<'PY'
-import json, pathlib, sys, yaml
+import copy, json, pathlib, sys, yaml
 stage = pathlib.Path(sys.argv[1])
 manifest = yaml.safe_load(pathlib.Path("install-manifest.yaml").read_bytes())
 for role in ("seed", "site"):
     digest = json.loads((stage / (role + ".json")).read_bytes())["digest"]
-    manifest[role + "Bundle"].update(location=f"oci://{sys.argv[2]}/install-{role}", digest=digest)
+    bundle = manifest[role + "Bundle"]
+    bundle.update(location=f"oci://{sys.argv[2]}/install-{role}", digest=digest)
+    # Older inputs can share settings through YAML aliases. Publish each binding in full.
+    if "installTimeSettings" in bundle:
+        bundle["installTimeSettings"] = [copy.deepcopy(binding) for binding in bundle["installTimeSettings"]]
 (stage / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 del manifest["siteBundle"]
 (stage / "seed-only.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))

@@ -3,6 +3,7 @@
 
 """Package AICR Helmfile outputs using chart archives verified against the lab inventory."""
 import argparse
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -114,5 +115,11 @@ for role in ("seed", "site"):
             for f in sorted(stage.rglob("*")):
                 if f.is_file() and (f.parent == stage or f.parent == charts or f.name in ("values.yaml", "cluster-values.yaml")) and (f.suffix in (".yaml",".tgz")):
                     tar.add(f, arcname=f.relative_to(stage), recursive=False)
-        manifest[role+"Bundle"]={"deploymentTool":"helmfile","location":"file:./"+archive.name,"digest":digest(archive.read_bytes()),"components":components,"installTimeSettings":settings["common"] + settings.get(role, [])}
+        manifest[role + "Bundle"] = {
+            "deploymentTool": "helmfile",
+            "location": "file:./" + archive.name,
+            "digest": digest(archive.read_bytes()),
+            "components": components,
+            "installTimeSettings": copy.deepcopy(settings["common"] + settings.get(role, [])),
+        }
 write_yaml(out / "install-manifest.yaml", manifest)
