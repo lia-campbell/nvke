@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Publish complete OCI subjects and emit descriptors only after both signatures succeed.
+set -euo pipefail
+out=$(cd "${1:?bundle directory}" && pwd)
+dest=${2:?manifest output directory}
+registry=${NVKE_INSTALL_REGISTRY:?destination registry/repository prefix}
+key=${COSIGN_KEY:?signing key path or KMS URI}
+mkdir -p "$dest"
+dest=$(cd "$dest" && pwd)
+stage=$(mktemp -d "$dest/.publish.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+transport=()
+signing=(--yes --key "$key")
+if [[ ${NVKE_INSTALL_PLAIN_HTTP:-0} == 1 ]]; then
+  transport+=(--plain-http)
+  signing+=(--allow-insecure-registry)
+fi
+if [[ ${NVKE_INSTALL_OFFLINE_KEY:-0} == 1 ]]; then signing+=(--tlog-upload=false); fi
+cd "$out"
+for role in seed site; do
+  repository="$registry/install-$role"
+  oras push "${transport[@]}" --format json "$repository:${NVKE_INSTALL_TAG:?publication tag}" \
+    --artifact-type application/vnd.nvke.install.v1 "$role.tar.gz:application/vnd.nvke.helmfile.v1+gzip" > "$stage/$role.json"
+  digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' "$stage/$role.json")
+  cosign sign "${signing[@]}" "$repository@$digest"
+done
+python3 - "$stage" "$registry" <<'PY'
+import json, pathlib, sys, yaml
+stage = pathlib.Path(sys.argv[1])
+manifest = yaml.safe_load(pathlib.Path("install-manifest.yaml").read_bytes())
+for role in ("seed", "site"):
+    digest = json.loads((stage / (role + ".json")).read_bytes())["digest"]
+    manifest[role + "Bundle"].update(location=f"oci://{sys.argv[2]}/install-{role}", digest=digest)
+(stage / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
+del manifest["siteBundle"]
+(stage / "seed-only.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
+PY
+mv "$stage/seed-only.yaml" "$dest/seed-only.yaml"
+mv "$stage/install-manifest.yaml" "$dest/install-manifest.yaml"

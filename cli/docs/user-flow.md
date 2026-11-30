@@ -356,3 +356,5 @@ message — delete the cluster instead.
 ```bash
 nvkectl delete cluster <cluster-name>
 ```
+
+For a published AICR controller stack, see [Install a site from a release manifest](install-manifest.md).

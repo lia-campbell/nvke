@@ -3,7 +3,7 @@
 set -euo pipefail
 source /root/nvke-local-site/env.sh
 repo=${NVKE_REPO}
-cli=/usr/local/bin/nvke-poc-cli
+cli=${NVKECTL:-nvkectl}
 site=/root/nvke-local-site/local-site.kubeconfig
 test -s "$site"
 kubectl --kubeconfig "$site" get nodes
@@ -21,7 +21,7 @@ if curl -fsS --max-time 2 http://172.26.0.1:18080/healthz >/dev/null 2>&1; then
   exit 1
 fi
 date -u '+site healthy; simulator offline at %FT%TZ'
-NVKE_POC_SIM_BINARY=/opt/nvke-poc/nico-sim bash "$repo/hack/local-site.sh" start-simulator
+bash "$repo/hack/local-site.sh" start-simulator
 date -u '+simulator started at %FT%TZ'
 "$cli" config set-site --name local-site --url http://172.26.0.10:30080 --kubeconfig "$site"
 # Match the published lab release records to the actual simulated node image.

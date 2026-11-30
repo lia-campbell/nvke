@@ -9,7 +9,7 @@ printf 'server = "http://%s"\n[host."http://%s"]\n  capabilities = ["pull","reso
 if ! nerdctl inspect nvke-poc-registry >/dev/null 2>&1; then
   nerdctl run -d --name nvke-poc-registry --net host -e REGISTRY_HTTP_ADDR="$addr" registry:2
 fi
-repo=$(cd "$(dirname "$0")/../.." && pwd)
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
 export BUILDKIT_HOST=unix:///run/buildkit-nerdctl/buildkitd.sock
 nerdctl build -t nvke.local/nke-controller:manifest-poc -f "$repo/controller/Dockerfile" "$repo"
 for pair in 'controller nvke.local/nke-controller:manifest-poc' 'provider cluster-api-provider-provisioned:latest' 'profiles nvke.local/controller-profiles:local'; do

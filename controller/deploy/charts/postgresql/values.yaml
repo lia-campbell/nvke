@@ -25,6 +25,8 @@ image:
   pullPolicy: IfNotPresent
 
 auth:
+  # Existing Secret with username and password keys.
+  existingSecret: ""
   username: postgres
   database: postgres
   # Supplied at install time. Shared with temporal's two sql password fields,

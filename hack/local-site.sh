@@ -80,10 +80,10 @@ CNI_BUNDLE_DIR="${CNI_BUNDLE_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/nvke-local-s
 log() { printf '[local-site] %s\n' "$*" >&2; }
 die() { printf 'local-site: %s\n' "$*" >&2; exit 1; }
 mk() {
-  if [[ -n "${NVKE_POC_NODES:-}" && "$1" == -C && "$2" == cli ]]; then
+  if [[ -n "${NVKE_LOCAL_SITE_NODES_BINARY:-}" && "$1" == -C && "$2" == cli ]]; then
     case "$3" in
-      nodes-up) (cd "${REPO}/cli" && "${NVKE_POC_NODES}" up); return ;;
-      nodes-hosts) (cd "${REPO}/cli" && "${NVKE_POC_NODES}" hosts); return ;;
+      nodes-up) (cd "${REPO}/cli" && "${NVKE_LOCAL_SITE_NODES_BINARY}" up); return ;;
+      nodes-hosts) (cd "${REPO}/cli" && "${NVKE_LOCAL_SITE_NODES_BINARY}" hosts); return ;;
     esac
   fi
   make -C "${REPO}" --no-print-directory "$@"
@@ -467,7 +467,7 @@ nico_sim_up() {
     # until down, so a rebuilt binary is picked up by the next setup after
     # a down.
     log "building nico-sim (make -C controller/nico-sim build)"
-    if [[ -z "${NVKE_POC_SIM_BINARY:-}" ]]; then CGO_ENABLED=1 mk -C controller/nico-sim build >/dev/null; fi
+    if [[ -z "${NVKE_LOCAL_SITE_SIM_BINARY:-}" ]]; then CGO_ENABLED=1 mk -C controller/nico-sim build >/dev/null; fi
     # nico-sim binds its port last, after its database, seed and Docker
     # checks, so an answer on the port while it starts can be another
     # process's; refuse a port that is already taken.
@@ -482,7 +482,7 @@ nico_sim_up() {
       # nothing here reads a console.
       export NICO_SIM_LOG_FORMAT=text NICO_VMS_VM_BACKEND=mock NICO_VMS_BGP_ENABLED=false NICO_VMS_CONSOLE_SSH_PORT=-1
       export NICO_CONTAINERS_ENABLED=true NICO_CONTAINERS_REQUIRE_HEALTHY=true NICO_CONTAINERS_NODE_NETWORK="${TENANT_NETWORK}" NICO_CONTAINERS_NODE_IMAGE="${NODE_IMAGE}"
-      nohup "${NVKE_POC_SIM_BINARY:-./bin/nico-sim}" >"${WORKSPACE}/.nico-sim.log" 2>&1 &
+      nohup "${NVKE_LOCAL_SITE_SIM_BINARY:-./bin/nico-sim}" >"${WORKSPACE}/.nico-sim.log" 2>&1 &
       echo $! >"${pid_file}"
     )
   fi

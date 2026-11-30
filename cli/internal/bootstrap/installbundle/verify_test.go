@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+package installbundle
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	core "k8s.io/api/core/v1"
+	"k8s.io/client-go/kubernetes/fake"
+)
+
+func TestInspectComponentGraph(t *testing.T) {
+	dir := t.TempDir()
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("helmfile.yaml", "helmfiles:\n- path: level-0.yaml\n")
+	chart := "chart bytes"
+	write("provider.tgz", chart)
+	descriptor := Descriptor{Components: map[string]Component{"provisioned-provider": {Chart: "./provider.tgz", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(chart)))}}}
+	state := "helmDefaults: {wait: true, timeout: 600}\nreleases:\n- name: provisioned-provider\n  namespace: kube-system\n  chart: ./provider.tgz\n"
+	for _, c := range []struct{ name, state, want string }{
+		{"valid", state, ""},
+		{"missing", "helmDefaults: {wait: true, timeout: 600}\nreleases: []", "missing"},
+		{"different archive", strings.ReplaceAll(state, "./provider.tgz", "./other.tgz"), "mismatched"},
+		{"host hook", state + "  hooks: [{command: bash}]", "hooks"},
+		{"external values", state + "  values: [https://example.test/x]", "values path"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			write("level-0.yaml", c.state)
+			_, e := inspect(dir, "seed", descriptor)
+			if c.want == "" {
+				if e != nil {
+					t.Fatal(e)
+				}
+			} else if e == nil || !strings.Contains(e.Error(), c.want) {
+				t.Fatalf("expected %q, got %v", c.want, e)
+			}
+		})
+	}
+	write("level-0.yaml", state)
+	write("provider.tgz", "changed")
+	if _, err := inspect(dir, "seed", descriptor); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+		t.Fatal(err)
+	}
+}
+
+func TestUnpackRejectsUnsafeMembers(t *testing.T) {
+	for _, name := range []string{"../escape.yaml", "/abs.yaml", "file.sh", "value.gotmpl"} {
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600}); err != nil {
+			t.Fatal(err)
+		}
+		tw.Close()
+		gz.Close()
+		if err := unpack(buf.Bytes(), t.TempDir()); err == nil {
+			t.Fatal(name)
+		}
+	}
+}
+
+func TestSecretRetryKeepsWinningPassword(t *testing.T) {
+	k := fake.NewClientset()
+	ctx := context.Background()
+	get := func(password string, generated bool) (*core.Secret, error) {
+		return ensureSecret(ctx, k, "postgres", "db", map[string][]byte{"username": []byte("postgres"), "password": []byte(password)}, generated)
+	}
+	first, err := get("first", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := get("second", true)
+	if err != nil || !bytes.Equal(first.Data["password"], second.Data["password"]) {
+		t.Fatal("generated password changed", err)
+	}
+	if _, err = get("second", false); err == nil {
+		t.Fatal("conflicting explicit password accepted")
+	}
+}
+
+func TestChartRepeatedDependencies(t *testing.T) {
+	for _, tc := range []struct {
+		second string
+		valid  bool
+	}{{"same bytes", true}, {"other bytes", false}} {
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		for _, data := range []string{"same bytes", tc.second} {
+			if err := tw.WriteHeader(&tar.Header{Name: "spire/charts/dep/Chart.yaml", Size: int64(len(data)), Mode: 0600}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write([]byte(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gz.Close(); err != nil {
+			t.Fatal(err)
+		}
+		max := int64(maxBundleSize)
+		if err := checkChart(buf.Bytes(), &max, 0); (err == nil) != tc.valid {
+			t.Fatalf("second member %q: %v", tc.second, err)
+		}
+	}
+}

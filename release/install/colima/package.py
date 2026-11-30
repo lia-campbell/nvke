@@ -11,7 +11,7 @@ import tempfile
 from urllib.request import Request, urlopen
 import yaml
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[1]
 repo = root.parent.parent
 registry = "172.26.0.1:5123"
 parser = argparse.ArgumentParser()
@@ -58,8 +58,9 @@ def merge(left, right):
             left[k] = v
 
 archives = {name: fetch_chart(name) for name in metadata}
-manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name":"colima-poc"}, contractVersion=1, capiInfraProvider="provisioned")
+manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name":"colima"}, contractVersion=1, capiInfraProvider="provisioned")
 for role in ("seed", "site"):
+    components = {}
     src = out / role
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
@@ -68,19 +69,12 @@ for role in ("seed", "site"):
         charts.mkdir()
         for name, data in archives.items():
             (charts / (name + ".tgz")).write_bytes(data)
-        # The POC chart consumes a pre-created postgres Secret. Preserve the
-        # source archive digest above; this changed chart belongs to the lab producer.
         # Package the controller chart from the same fork revision as the image.
-        subprocess.run(["helm","package",repo/"controller/deploy/charts/controller","--destination",charts,"--version","0.0.0-poc"],check=True,stdout=subprocess.DEVNULL)
-        built, = charts.glob("*-0.0.0-poc.tgz")
+        subprocess.run(["helm","package",repo/"controller/deploy/charts/controller","--destination",charts,"--version","0.0.0-colima"],check=True,stdout=subprocess.DEVNULL)
+        built, = charts.glob("*-0.0.0-colima.tgz")
         built.replace(charts/"nvke-controller.tgz")
         pg = stage / "postgres-chart"
         shutil.copytree(repo / "controller/deploy/charts/postgresql", pg)
-        tpl = pg / "templates/postgresql.yaml"
-        text = tpl.read_text()
-        start = text.index("apiVersion: v1")
-        end = text.index("---", start)
-        tpl.write_text(text[:start] + text[end+3:])
         for level in sorted(src.glob("level-*.yaml")):
             state = yaml.safe_load(level.read_bytes())
             state.pop("repositories", None)
@@ -114,6 +108,8 @@ for role in ("seed", "site"):
                     shutil.copyfile(src / file, path)
                 valuespath = stage / release["values"][0]
                 values = yaml.safe_load(valuespath.read_text()) or {}
+                if name == "postgres":
+                    values.setdefault("auth", {})["existingSecret"] = "postgres-postgresql"
                 if name == "nvke-controller":
                     if role == "site":
                         merge(values, yaml.safe_load((repo / "deploy/nico/controller/overlay.yaml").read_bytes()))
@@ -128,12 +124,26 @@ for role in ("seed", "site"):
                     shutil.copyfile(repo/"deploy/nico/spire-tpm-pubhashes/spire-tpm-pubhashes.yaml",stage/release["chart"]/"templates/tpm-pubhashes.yaml")
                 if name == "spire":
                     values["spire-server"]["nodeAttestor"] = {"tpmDirect":{"enabled":True}}
+                    if role == "site":
+                        values["spire-server"]["extraVolumes"] = [{"name":"tpm-pubhashes","configMap":{"name":"tpm-pubhashes","optional":True}}]
+                        values["spire-server"]["extraVolumeMounts"] = [{"name":"tpm-pubhashes","mountPath":"/run/spire/data/tpm-direct/hashes","readOnly":True}]
                 write_yaml(valuespath, values)
+                if name in {"cert-manager","capi-core","capi-bootstrap","capi-control-plane","capnico","provisioned-provider","lab-storage"}:
+                    release["namespace"] = "kube-system"
+                chart_path = stage / release["chart"]
+                if chart_path.is_dir():
+                    with tempfile.TemporaryDirectory() as packed:
+                        subprocess.run(["helm", "package", chart_path, "--destination", packed], check=True, stdout=subprocess.DEVNULL)
+                        target = charts / (name + ".tgz")
+                        archive, = Path(packed).glob("*.tgz")
+                        shutil.copyfile(archive, target)
+                    release["chart"] = "./charts/" + target.name
+                components[name] = {"chart":release["chart"], "digest":digest((stage / release["chart"]).read_bytes())}
             write_yaml(stage / level.name, state)
         archive = out / (role + ".tar.gz")
         with tarfile.open(archive, "w:gz") as tar:
             for f in sorted(stage.rglob("*")):
-                if f.is_file():
+                if f.is_file() and (f.parent == stage or f.parent == charts or f.name in ("values.yaml", "cluster-values.yaml")) and (f.suffix in (".yaml",".tgz")):
                     tar.add(f, arcname=f.relative_to(stage), recursive=False)
-        manifest[role+"Bundle"]={"deploymentTool":"helmfile","location":archive.name,"digest":digest(archive.read_bytes()),"installTimeSettings":[{"from":"clusterName","to":{"component":"spire","path":"global.spire.clusterName"}}]}
+        manifest[role+"Bundle"]={"deploymentTool":"helmfile","location":"file:./"+archive.name,"digest":digest(archive.read_bytes()),"components":components,"installTimeSettings":[{"from":"spire.trustDomain","to":{"component":"spire","path":"global.spire.trustDomain"}},{"from":"spire.trustDomain","to":{"component":"nvke-controller","path":"spiffe.trustDomain"}},{"from":"clusterName","to":{"component":"spire","path":"global.spire.clusterName"}}]}
 write_yaml(out / "install-manifest.yaml", manifest)

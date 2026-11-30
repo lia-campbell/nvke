@@ -25,9 +25,7 @@ spec:
       # A dynamic value moves from values.yaml to the cluster-values.yaml of
       # its component. The operator edits it there before `helmfile apply`.
       dynamic:
-        # The PostgreSQL chart takes its password as a value. It cannot read
-        # one from an existing Secret, so the operator sets it here.
-        - postgres:auth.password
+        # Cluster identity is supplied by the site spec at install time.
         - spire:global.spire.clusterName
         - spire:global.spire.trustDomain
         - spire:spire-server.adminIDs

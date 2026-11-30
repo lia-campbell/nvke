@@ -1,0 +1,114 @@
+apiVersion: nvke.nvidia.com/v1alpha1
+kind: NVKEInstallManifest
+metadata:
+  name: colima-poc
+contractVersion: 1
+capiInfraProvider: provisioned
+seedBundle:
+  deploymentTool: helmfile
+  location: oci://172.26.0.1:5123/nvke/install-seed
+  digest: sha256:03bf6057293243069a9fb344414f4bbab326740789cff0faf5bdf9295ef5dd9b
+  components:
+    cert-manager:
+      chart: ./charts/cert-manager.tgz
+      digest: sha256:b9b518b2c0c5a3d4234ec52fb4b8ba0c0b72d6136f05cc9f3a083f1d332132d1
+    postgres:
+      chart: ./charts/postgres.tgz
+      digest: sha256:8869000235fa8e721df3865be057c8d1c577e1e4ac6d9bae05ab4c1b3c2761de
+    spire-crds:
+      chart: ./charts/spire-crds.tgz
+      digest: sha256:ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
+    capi-core:
+      chart: ./charts/capi-core.tgz
+      digest: sha256:278e335c28c36b16153905c53314c67baaccfc46aa9560daee81f47319f035e6
+    spire:
+      chart: ./charts/spire.tgz
+      digest: sha256:7c32126bb1909076cdf9fd0419dbf9e5b012f152bb09a96a4259917d70581fac
+    spire-post:
+      chart: ./charts/spire-post.tgz
+      digest: sha256:bd85785b5094e185e0ea26f8e0f12a597bf8ee94c5c3b9c63fc9fa71c3603fa3
+    temporal:
+      chart: ./charts/temporal.tgz
+      digest: sha256:14a8efe1cc92c91befac151db91f20f9a13962788e9d710c86655add6d966d37
+    capi-bootstrap:
+      chart: ./charts/capi-bootstrap.tgz
+      digest: sha256:5548a68613a4fde5608d3888a64db90872301441814656361a9db71de02b1dbe
+    capi-control-plane:
+      chart: ./charts/capi-control-plane.tgz
+      digest: sha256:6addc291a5675c5528afd4dd8978d5a37a0cc33a31aeafe2577e6733543ea025
+    provisioned-provider:
+      chart: ./charts/provisioned-provider.tgz
+      digest: sha256:c8bc23f2acc7d979c0bf22c724768de8b116d0649c2035d14f0142dab8117eda
+    nvke-controller:
+      chart: ./charts/nvke-controller.tgz
+      digest: sha256:10a74406a5ed7f41ec91faccdba0fb950a1b2c74fb45c5726e5502ce352c1e87
+    nvke-controller-post:
+      chart: ./charts/nvke-controller-post.tgz
+      digest: sha256:fe28dfec9551ac6df0262c1ba9f17c300c8592897b87ad53f884da98c2ae9098
+  installTimeSettings:
+  - from: spire.trustDomain
+    to:
+      component: spire
+      path: global.spire.trustDomain
+  - from: spire.trustDomain
+    to:
+      component: nvke-controller
+      path: spiffe.trustDomain
+  - from: clusterName
+    to:
+      component: spire
+      path: global.spire.clusterName
+siteBundle:
+  deploymentTool: helmfile
+  location: oci://172.26.0.1:5123/nvke/install-site
+  digest: sha256:42456e06dc3a653face91ed3aedf1931b753bd5ff5866093fef4e9898e2a3ebb
+  components:
+    cert-manager:
+      chart: ./charts/cert-manager.tgz
+      digest: sha256:b9b518b2c0c5a3d4234ec52fb4b8ba0c0b72d6136f05cc9f3a083f1d332132d1
+    lab-storage:
+      chart: ./charts/lab-storage.tgz
+      digest: sha256:9bbbd6a05c9aa701aeee9ea3ce131648e07e7d09660391c60ea0ffe13e85128b
+    postgres:
+      chart: ./charts/postgres.tgz
+      digest: sha256:8869000235fa8e721df3865be057c8d1c577e1e4ac6d9bae05ab4c1b3c2761de
+    spire-crds:
+      chart: ./charts/spire-crds.tgz
+      digest: sha256:ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
+    capi-core:
+      chart: ./charts/capi-core.tgz
+      digest: sha256:4b8636ee97cb8c165ddcbe4b8aa69f6c13a83805a1ebe90ff50632dbde3eb2c1
+    spire:
+      chart: ./charts/spire.tgz
+      digest: sha256:7c32126bb1909076cdf9fd0419dbf9e5b012f152bb09a96a4259917d70581fac
+    spire-post:
+      chart: ./charts/spire-post.tgz
+      digest: sha256:551fe46eccd7d02cd9aebe3e617d4e73f7ec7db3abacf43977678914e3a42c70
+    temporal:
+      chart: ./charts/temporal.tgz
+      digest: sha256:14a8efe1cc92c91befac151db91f20f9a13962788e9d710c86655add6d966d37
+    capi-bootstrap:
+      chart: ./charts/capi-bootstrap.tgz
+      digest: sha256:a4c7f11c56502afd77123cba28d1986fef8675a04c8c8aa3f14406736d9fb94b
+    capi-control-plane:
+      chart: ./charts/capi-control-plane.tgz
+      digest: sha256:b48bffcf11aee0c07dd03a94f359a29daa5660556c04abdad897f7ebf49c0d90
+    capnico:
+      chart: ./charts/capnico.tgz
+      digest: sha256:7574a2350c349168aa5ea6f43743d05c3b958d277dd7a3d5da1024c37298dd69
+    nvke-controller:
+      chart: ./charts/nvke-controller.tgz
+      digest: sha256:5a867ae811dc4c4ed48c9531f63c1ae12e2be0f1f7c21f30fb6ac2cae7c6728f
+  installTimeSettings:
+  - from: spire.trustDomain
+    to:
+      component: spire
+      path: global.spire.trustDomain
+  - from: spire.trustDomain
+    to:
+      component: nvke-controller
+      path: spiffe.trustDomain
+  - from: clusterName
+    to:
+      component: spire
+      path: global.spire.clusterName
