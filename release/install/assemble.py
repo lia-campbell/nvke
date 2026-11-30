@@ -145,7 +145,7 @@ def main():
     charts, images = run_outputs(args)
     args.output.mkdir(exist_ok=True, parents=True)
     manifest = {"apiVersion": "nvke.nvidia.com/v1alpha1", "kind": "NVKEInstallManifest",
-                "contractVersion": 1, "metadata": {"name": args.name}, "capiInfraProvider": args.provider}
+                "metadata": {"name": args.name}, "capiInfraProvider": args.provider}
     for role in ("seed", "site"):
         manifest[role + "Bundle"] = assemble(getattr(args, role).resolve(), role, args.output, charts, images)
     schema = yaml.safe_load(pathlib.Path(__file__).with_name("manifest.schema.yaml").read_bytes())

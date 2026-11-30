@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+func TestLoadPublishedManifest(t *testing.T) {
+	const fixture = "../../../../release/install/testdata/published-install-manifest.yaml"
+	if _, err := Load(fixture, "provisioned"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRequiredComponents(t *testing.T) {
 	components := map[string]Component{}
 	for _, name := range []string{"cert-manager", "capi-core", "capi-bootstrap", "capi-control-plane", "postgres", "temporal", "spire", "spire-crds", "nvke-controller", "provisioned-provider"} {

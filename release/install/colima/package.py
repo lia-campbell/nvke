@@ -53,7 +53,7 @@ def fetch_chart(name):
     return data
 
 archives = {name: fetch_chart(name) for name in metadata}
-manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name":"colima"}, contractVersion=1, capiInfraProvider="provisioned")
+manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name": "colima"}, capiInfraProvider="provisioned")
 settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
 for role in ("seed", "site"):
     components = {}

@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 $schema: "https://json-schema.org/draft/2020-12/schema"
-title: NVKE Install Manifest v1
+title: NVKE Install Manifest v1alpha1
 type: object
 additionalProperties: false
-required: [apiVersion, kind, contractVersion, metadata, capiInfraProvider, seedBundle]
+required: [apiVersion, kind, metadata, capiInfraProvider, seedBundle]
 properties:
   apiVersion: {const: nvke.nvidia.com/v1alpha1}
   kind: {const: NVKEInstallManifest}
-  contractVersion: {const: 1}
   metadata:
     type: object
     additionalProperties: false

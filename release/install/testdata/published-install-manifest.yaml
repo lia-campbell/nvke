@@ -5,7 +5,6 @@ apiVersion: nvke.nvidia.com/v1alpha1
 kind: NVKEInstallManifest
 metadata:
   name: colima
-contractVersion: 1
 capiInfraProvider: provisioned
 seedBundle:
   deploymentTool: helmfile
