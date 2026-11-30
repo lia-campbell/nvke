@@ -1,151 +1,61 @@
-# Site and Tenant Cluster Flow
+# Bootstrap a site and create a tenant cluster
 
-What `nvkectl` does today, in the order an operator uses it, with the two
-steps that are not CLI commands marked: getting a release from NVKR and
-installing the controller stack with the deploy script.
-The [command reference](https://github.com/dsx-ai-factory/nvke/blob/main/cli/docs/reference/README.md)
-lists every command and flag; it is generated from the CLI, so it says the same
-as `nvkectl <command> --help`. The
-walkthrough is [Your first cluster](https://github.com/dsx-ai-factory/nvke/blob/main/docs/first-cluster.md); this page is
-the reference it points at.
+Use two files with `nvkectl bootstrap site`. The **site spec** describes the machines, network and cluster identity. The **NVKE Install Manifest** selects the signed software to run on the temporary seed and, optionally, on the resulting management cluster. For an example with both roles and their complete Helm chart inventories, see the [published install manifest](../../release/install/testdata/published-install-manifest.yaml).
 
-## Commands
+### 1. Obtain the release and its signing key
 
-| Command | What it does | Status |
-|---|---|---|
-| `nvkectl generate sitespec <name> --nodes hosts.csv` | Writes a site spec for `bootstrap site` from a node CSV. `--set path=value` fills in what the CSV does not carry. | Available |
-| `nvkectl bootstrap site -f sitespec.yaml` | Stands up an ephemeral Kind cluster running the NVKE controller, has the controller create the site cluster on the spec's hosts through `nvke-agent`, writes `<name>.kubeconfig` and `<name>-etcd-encryption-key.json`, tears the Kind cluster down on success. `--dry-run` validates the spec only. | Available |
-| `nvkectl validate sitespec -f sitespec.yaml` | Checks the site spec the way `bootstrap site` reads it and prints `valid`. | Available |
-| Write the stack config, `stack-config.json` | The controller stack install reads it: the NICo API, and under `images` the profile content image (required without a release) and, optionally, the controller image. Copy `deploy/examples/stack-config.json` and fill in every `REPLACE_*` value; the install refuses a placeholder. The tokens and passwords come from `NVKECTL_*` variables. Not read by `bootstrap site`. | Available |
-| `nvkectl get bootstrap-manifest` | Prints the charts and images `bootstrap site` fetches, with version and digest. | Available |
-| `nvkr release verify` and `nvkr release export --reference <release>` | NVKR, not `nvkectl`: verifies a published release under your policy, then writes its description, the `--release` input of the install. Optional: without it the charts come from this checkout, the profile content image from the stack config's `images.profiles`, and the controller image from `images.controller` or, when that is empty, the deploy path's pin. | Not in the CLI |
-| `clusterctl init`, `deploy/nvke-deploy-local.sh install` | The management plane install, a short list of commands run in order: `clusterctl init` installs Cluster API; the wrapper installs the lab StorageClass, renders the `deploy/nico` deploy path for the site (Postgres, Temporal, SPIRE, CAPNICo, NKTP, the controller) and applies it, and gives the Cluster API controllers SPIRE exec-auth. See [Run NVKE end to end on one machine](../../docs/get-started/local-site.md). | Not in the CLI |
-| `nvkectl config set-site --url <controller-url> --kubeconfig <path>` | Points the CLI at an NVKE management plane. `use-site` switches between entries, `view` prints the config. | Available |
-| `nvkectl get providers` | Lists the Cluster API infrastructure providers the management plane can use, with their state. Alpha. | Available |
-| `nvkectl create cluster -f spec.yaml` | Creates a tenant cluster from a `CreateClusterRequest` YAML. `-f -` reads stdin. | Available |
-| `nvkectl get clusters [name ...]` | Lists tenant clusters. Names narrow to those clusters. `-o json\|yaml` changes the format. | Available |
-| `nvkectl get kubeconfig <name>` | Fetches a tenant cluster's admin kubeconfig. `--output-file` writes it to a file instead of stdout. | Available |
-| `nvkectl delete cluster <name>` | Deletes a tenant cluster. | Available |
-| `nvkectl patch cluster <name>` | PATCHes a mutable cluster property (Kubernetes version, etcd encryption, remote access, control plane config). `--patch` takes an inline YAML document, `--patch-file` a file (or stdin via `-`). | Available |
-| `nvkectl create nodepool -f spec.yaml` | Adds a node pool to an existing cluster from a `CreateNodePoolRequest` YAML. `-f -` reads stdin. | Available |
-| `nvkectl get nodepools [name ...]` | Lists node pools. Names narrow to those pools, `--cluster <name>` to one cluster. `-o json\|yaml` changes the format. | Available |
-| `nvkectl delete nodepool <name> --cluster <name>` | Removes a node pool from a cluster. A cluster has a control-plane pool only on a management plane with the control-plane controller off; deleting its last joined one is rejected, so delete the cluster instead. | Available |
-| `nvkectl patch nodepool <name> --cluster <name>` | PATCHes a node pool. `--patch` takes an inline YAML document, `--patch-file` a file (or stdin via `-`). `desiredNodeCount` is the only field supported so far. | Available |
-| `nvkectl version` | Prints version, commit and build date. `-o short\|yaml\|json`. | Available |
+Use the release’s `nvkectl` binary and save its install manifest as `install-manifest.yaml`. For an NVKR publication, verify the Run against your release policy and obtain the manifest from its verified outputs. Obtain the trusted bundle publisher’s public key independently and save it as `publisher.pub`. The Colima producer in this branch can also publish a manifest and signed bundles. [Release verification](../../docs/operate/build-node-images.md) · [Local producer](../../release/install/README.md)
 
-`cluster` and `clusters` are aliases on `create`, `get`, `patch` and `delete`,
-as are `nodepool` and `nodepools` on `create`, `get`, `patch` and `delete`.
-Global flags: `--site <name>` overrides the active site for one invocation,
-`-v` enables debug logging, `--json-logs` emits logs as JSON.
+| Manifest field | What bootstrap does with it |
+|---|---|
+| `siteNodeProvider` | Checks that the declared provider matches the site spec’s effective provider. Use `provisioned` for existing hosts or `nico` for NICo-allocated site nodes. |
+| `seed` | Requires this signed Helmfile bundle. It supplies the temporary seed’s NVKE controller, CAPI, cert-manager and infrastructure provider. The seed creates the site. |
+| `managementPlane` | When present, installs this bundle on the new site. It supplies the long-lived NVKE controller stack and CAPNICo for tenant machines. A provisioned seed can therefore create a site that serves NICo tenants. |
 
-## Example
+### 2. Describe the site
 
-### 1. Get a release
-
-NVKR builds and publishes NVKE's artifacts. Verify a published release under
-your policy, then export its description; the install takes that file as
-`--release` and pulls every chart and image it carries by digest. The
-release also carries `nvkectl` itself; [Bootstrap the management cluster](../../docs/operate/bootstrap-management-cluster.md#install-nvkectl)
-shows how to take it from there.
+For pre-provisioned hosts, put the node names, addresses and applicable TPM endorsement-key thumbprints in `hosts.csv`. Supply the control-plane VIP for a multi-node site and the Kubernetes version supported by your node image.
 
 ```bash
-nvkr release verify --reference <repo@digest> --lane pipeline-attested --scope artifact-publication \
-  --identity <signer identity regexp> --issuer <OIDC issuer> --cosign <cosign> --cosign-digest <sha256>
-nvkr release export --reference <repo@digest> > release.json
-```
-
-`export` describes the release and verifies nothing, so run it only on a
-reference `verify` accepted. [Get NVKE artifacts from NVKR and write release manifests](../../docs/operate/build-node-images.md)
-explains what each command checks and writes. The release
-is optional: without it the install takes the charts from this checkout and
-their public repositories, the stack config names the profile content image
-in `images.profiles`, and `images.controller` may override the deploy path's
-pinned controller image.
-
-### 2. Describe the hosts and generate the site spec
-
-A CSV with a header names the hosts. `name` and `ip` are required;
-`tpm_ek_thumbprint` is optional per row and turns on TPM attestation for that
-host.
-
-```csv
-name,ip,tpm_ek_thumbprint
-cp-01,10.10.50.2,
-cp-02,10.10.50.3,
-cp-03,10.10.50.4,
-```
-
-```bash
-nvkectl generate sitespec my-tier0-site --nodes hosts.csv > sitespec.yaml
-
-# Override fields the CSV does not carry
 nvkectl generate sitespec my-tier0-site --nodes hosts.csv \
-  --set cluster.controlPlaneVIP=10.10.50.10 \
-  --set cluster.podCidr=10.244.0.0/16 > sitespec.yaml
+  --set "cluster.k8sVersion=$KUBERNETES_VERSION" \
+  --set "cluster.controlPlaneVIP=$SITE_VIP" > sitespec.yaml
+nvkectl validate sitespec -f sitespec.yaml
 ```
 
-The file format is described in [sitespec.md](sitespec.md); a complete example
-is in [examples/sitespec.yaml](https://github.com/dsx-ai-factory/nvke/blob/main/cli/examples/sitespec.yaml).
+For a single control-plane node you can omit the VIP. For a NICo-provisioned site, start from the [NICo site spec](../examples/sitespec-nico.yaml). The [site spec guide](sitespec.md) covers network settings, node attestation and upstream SPIRE CA inputs.
 
-### 3. Bootstrap the site cluster
+### 3. Verify the bundles before creating the seed
+
+Install the bootstrap tools on the operator host, including nerdctl, containerd, kind, kubectl, Helm, Helmfile and cosign. Give the host access to the bundle registry and give the cluster nodes pull access to the workload images. For a manifest with `managementPlane`, supply `NVKECTL_NICO_ENDPOINT`, `NVKECTL_NICO_ORG_ID`, `NVKECTL_NICO_TOKEN`, `NVKECTL_NODE_USER` and `NVKECTL_NODE_PASSWORD` through your credential environment. [Install inputs and trust policy](install-manifest.md)
 
 ```bash
-# Validate only: load, check and print the spec, touch nothing
-nvkectl bootstrap site -f sitespec.yaml --dry-run
-
-# Bootstrap
-nvkectl bootstrap site -f sitespec.yaml
+nvkectl bootstrap site -f sitespec.yaml \
+  --install-manifest install-manifest.yaml --bundle-key publisher.pub --dry-run
 ```
 
-The command needs nerdctl and containerd on the host, plus `kind`, `helm`,
-`kubectl` and `clusterctl` on `PATH`, and network reach to the hosts'
-`nvke-agent` ports. It leaves a plain Kubernetes cluster and
-`my-tier0-site.kubeconfig`.
+The dry run verifies every named bundle’s signature and digest, checks each chart against the manifest inventory and renders the required workloads with this site's settings. An invalid management-plane bundle stops bootstrap before it creates kind.
 
-### 4. Write the stack config
-
-The install takes what only the stack needs from a file of its own, beside
-the site spec, and the credentials from the environment:
+### 4. Bootstrap the site and install the management plane
 
 ```bash
-cp deploy/examples/stack-config.json stack-config.json
-read -rs NVKECTL_NICO_TOKEN && export NVKECTL_NICO_TOKEN
-export NVKECTL_NODE_USER=nvke
-read -rs NVKECTL_NODE_PASSWORD && export NVKECTL_NODE_PASSWORD
-read -rs NVKECTL_DATABASE_PASSWORD && export NVKECTL_DATABASE_PASSWORD
+nvkectl bootstrap site -f sitespec.yaml \
+  --install-manifest install-manifest.yaml --bundle-key publisher.pub
+kubectl --kubeconfig my-tier0-site.kubeconfig get nodes
 ```
 
-Fill in every `REPLACE_*` value: the NICo API endpoint, organization ID and
-API name. Without a release, name the profile content image in
-`images.profiles`. The file holds no secret, so it can sit next to the site
-spec. [deploy/README.md](https://github.com/dsx-ai-factory/nvke/blob/main/deploy/README.md) lists every key.
+Bootstrap installs the seed bundle on kind, provisions the site and writes its kubeconfig and adjacent `.install.yaml` handoff. With `managementPlane` present, it creates the required Secrets on the site, installs the verified bundle through Helmfile and waits for the NVKE controller API. CAPI and cert-manager are installed from the bundles. Protect the kubeconfig, handoff and any emitted etcd encryption key.
 
-### 5. Install the controller stack
+### 5. Resume an interrupted install or complete a seed-only handoff
+
+After a site installation failure, use the original inputs and saved kubeconfig to retry on the existing site.
 
 ```bash
-clusterctl init --kubeconfig local-site.kubeconfig --core cluster-api:<v> --bootstrap kubeadm:<v> --control-plane kubeadm:<v> --wait-providers
-"$NVKE_REPO"/deploy/nvke-deploy-local.sh install
-kubectl --kubeconfig local-site.kubeconfig apply -f nvke-api-clients.yaml
+nvkectl bootstrap site -f sitespec.yaml \
+  --install-manifest install-manifest.yaml --bundle-key publisher.pub --resume-site-bundle
 ```
 
-A list of commands, in this order: `clusterctl init` installs Cluster API at
-the pinned version; the wrapper installs the lab StorageClass, reads the
-nodes' architecture from the cluster, renders and applies the `deploy/nico`
-deploy path item by item, and patches the Cluster API controllers for SPIRE;
-the NetworkPolicy admits your client
-networks to the controller API, which the chart otherwise answers from
-in-cluster pods only. Then point the CLI at the site (step 6) and publish a `MachineImage`, `ClusterRelease` and `NodePoolRelease`
-with `nvkectl create`, as [Your first cluster](https://github.com/dsx-ai-factory/nvke/blob/main/docs/first-cluster.md)
-shows, before the first tenant cluster.
-[Run NVKE end to end on one machine](../../docs/get-started/local-site.md)
-gives each step with its inputs.
-
-The deploy path is the interface and the script is the reference way to apply
-it. `deploy/nico/nvke-deploy.yaml` lists the items in install order, and each
-item directory holds its chart pin, values and overlay, or its manifests;
-`--dry-run` prints every kubectl and helm call the script would make. An operator can apply the same items with their own tooling or through
-GitOps; [Deploy Path](https://github.com/dsx-ai-factory/nvke/blob/main/docs/site-bootstrap/deploy-repository.md)
-describes the format.
+With a seed-only manifest, a ready Kubernetes site and the protected handoff are the completion point. The operator installs the management software using the separately supplied site artifact and its instructions before connecting the CLI. In either flow, expose the controller API to your operator network according to your site's access policy.
 
 ### 6. Point the CLI at the management plane
 
@@ -153,12 +63,12 @@ On the machine the CLI lives on:
 
 ```bash
 nvkectl config set-site --name my-tier0-site \
-  --url http://<VIP>:30080 \
+  --url "$NVKE_CONTROLLER_URL" \
   --kubeconfig ./my-tier0-site.kubeconfig
 nvkectl config view
 ```
 
-`--url` is the controller's API. Port 30080 is the plain-HTTP NodePort the chart exposes, and the CLI sends a bearer token to it, so use it from a trusted network only, or put a TLS endpoint in front of it and name that. `--kubeconfig` is the site cluster's kubeconfig; `get
+`--url` is the controller's API. Set `NVKE_CONTROLLER_URL` to the reachable controller URL. Use a TLS endpoint for bearer-token authentication outside a trusted lab network. `--kubeconfig` is the site cluster's kubeconfig; `get
 providers` and `get kubeconfig` read the cluster directly and need it. Each `set-site` call replaces the whole entry for `--name`, so repeat every setting you want to keep, and makes that site the current one. `nvkectl config use-site <name>` switches between configured sites.
 
 #### Export a site's telemetry
@@ -169,7 +79,7 @@ backend, add its OTLP/gRPC address to the same `set-site` call:
 
 ```bash
 nvkectl config set-site --name my-tier0-site \
-  --url http://<VIP>:30080 \
+  --url "$NVKE_CONTROLLER_URL" \
   --kubeconfig ./my-tier0-site.kubeconfig \
   --otlp-endpoint <COLLECTOR_HOST>:4317
 ```
@@ -223,7 +133,7 @@ authentication ConfigMap on a site still running an older controller. See
 
 A tenant cluster is created on an infrastructure provider: a controller running
 on the site cluster that holds credentials for its backend and creates machines
-there. Once step 5 is done, confirm the site can use it:
+there. After the management plane is installed, confirm the site can use it:
 
 ```bash
 nvkectl get providers
@@ -250,18 +160,18 @@ whether Helm, Argo CD, or a person applied the provider — the same command
 reports it either way. On a site managed by Argo CD, that makes `get providers`
 the check that what Argo synced is something a provider can actually use.
 
-### 8. Create a tenant cluster
+### 8. Register release inputs and create a tenant cluster
+
+Obtain the MachineImage, ClusterRelease and NodePoolRelease files from your release owner. Register them once on a new management plane. Choose a tenant spec with the matching versions, NICo identifiers and available node types. The layout for a NICo tenant is shown in the [example request](../examples/nico-cluster.yaml).
 
 ```bash
-nvkectl create cluster -f examples/capd-cluster.yaml
-
-# or from stdin
-cat examples/capd-cluster.yaml | nvkectl create cluster -f -
+nvkectl create machineimage -f releases/machineimage.yaml
+nvkectl create clusterrelease -f releases/clusterrelease.yaml
+nvkectl create nodepoolrelease -f releases/nodepoolrelease.yaml
+nvkectl create cluster -f tenant.yaml
 ```
 
-The spec is a `CreateClusterRequest`; the schema is served at `/api/docs` on
-the management plane. [examples/capd-cluster.yaml](https://github.com/dsx-ai-factory/nvke/blob/main/cli/examples/capd-cluster.yaml)
-is a starting point.
+The request starts provisioning asynchronously. A local simulation needs NICo Simulator running at the configured endpoint before this step.
 
 ### 9. Watch it come up
 
@@ -356,5 +266,3 @@ message — delete the cluster instead.
 ```bash
 nvkectl delete cluster <cluster-name>
 ```
-
-For a published AICR controller stack, see [Install a site from a release manifest](install-manifest.md).

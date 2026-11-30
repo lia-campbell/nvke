@@ -29,18 +29,18 @@ class ManifestTests(unittest.TestCase):
         manifest = yaml.safe_load(published)
         validator.validate(manifest)
         settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
-        for role in ("seed", "site"):
-            self.assertEqual(manifest[role + "Bundle"]["installTimeSettings"],
+        for role, field in (("seed", "seed"), ("site", "managementPlane")):
+            self.assertEqual(manifest[field]["installTimeSettings"],
                              settings["common"] + settings.get(role, []))
         seed = copy.deepcopy(manifest)
-        del seed["siteBundle"]
+        del seed["managementPlane"]
         validator.validate(seed)
         for name in ("capnico", "nico-sim"):
             with self.subTest(component=name):
                 invalid = copy.deepcopy(seed)
-                invalid["seedBundle"]["components"][name] = seed["seedBundle"]["components"]["capi-core"]
+                invalid["seed"]["components"][name] = seed["seed"]["components"]["capi-core"]
                 self.assertFalse(validator.is_valid(invalid))
-        del manifest["siteBundle"]["components"]["capnico"]
+        del manifest["managementPlane"]["components"]["capnico"]
         self.assertFalse(validator.is_valid(manifest))
 
     def test_prepare_preserves_aicr_vendored_chart_and_settings(self):

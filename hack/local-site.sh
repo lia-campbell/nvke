@@ -505,9 +505,12 @@ setup() {
     stage_images
   fi
   write_inputs
-  if [[ "${1:-}" != defer-simulator ]]; then
-    nico_sim_up
+  if [[ "${1:-}" == defer-simulator ]]; then
+    log "The simulated site node is ready. The simulator is stopped on a fresh lab."
+    log "Source ${WORKSPACE}/env.sh and follow the Colima instructions in release/install/README.md to publish the manifest and bootstrap the site."
+    return
   fi
+  nico_sim_up
   # The site's Kubernetes version is the node's: the node image ships one
   # kubelet, and a control plane newer than it leaves features the stack
   # relies on, such as image volumes, off on the node.

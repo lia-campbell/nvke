@@ -12,11 +12,11 @@ dest = pathlib.Path(sys.argv[2])
 for case in ("seed-only", "bad-site-chart", "bad-site-subject"):
     fixture = copy.deepcopy(manifest)
     if case == "seed-only":
-        del fixture["siteBundle"]
+        del fixture["managementPlane"]
     elif case == "bad-site-chart":
-        fixture["siteBundle"]["components"]["capnico"]["digest"] = "sha256:" + "0" * 64
+        fixture["managementPlane"]["components"]["capnico"]["digest"] = "sha256:" + "0" * 64
     else:
-        fixture["siteBundle"]["digest"] = "sha256:" + "0" * 64
+        fixture["managementPlane"]["digest"] = "sha256:" + "0" * 64
     (dest / case).write_text(yaml.safe_dump(fixture))
 PYFIXTURE
 INSTALL_MANIFEST="$scratch/seed-only" bash "$script" --dry-run >"$scratch/seed-log" 2>&1

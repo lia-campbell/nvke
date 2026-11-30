@@ -4,7 +4,7 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 title: NVKE Install Manifest v1alpha1
 type: object
 additionalProperties: false
-required: [apiVersion, kind, metadata, capiInfraProvider, seedBundle]
+required: [apiVersion, kind, metadata, siteNodeProvider, seed]
 properties:
   apiVersion: {const: nvke.nvidia.com/v1alpha1}
   kind: {const: NVKEInstallManifest}
@@ -14,20 +14,20 @@ properties:
     required: [name]
     properties:
       name: {$ref: '#/$defs/name'}
-  capiInfraProvider: {enum: [provisioned, nico]}
-  seedBundle:
+  siteNodeProvider: {enum: [provisioned, nico]}
+  seed:
     allOf:
       - {$ref: '#/$defs/bundle'}
       - properties:
           installTimeSettings:
             not: {contains: {properties: {from: {const: site.controlPlaneEndpoint}}}}
-  siteBundle:
+  managementPlane:
     allOf:
       - {$ref: '#/$defs/bundle'}
       - {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}
-if: {properties: {capiInfraProvider: {const: provisioned}}}
-then: {properties: {seedBundle: {properties: {components: {required: [provisioned-provider], not: {required: [capnico]}}}}}}
-else: {properties: {seedBundle: {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}}}
+if: {properties: {siteNodeProvider: {const: provisioned}}}
+then: {properties: {seed: {properties: {components: {required: [provisioned-provider], not: {required: [capnico]}}}}}}
+else: {properties: {seed: {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}}}
 $defs:
   name: {type: string, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
   digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}

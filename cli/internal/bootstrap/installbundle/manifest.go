@@ -24,9 +24,9 @@ type Manifest struct {
 	Metadata   struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
-	Provider string      `yaml:"capiInfraProvider"`
-	Seed     Descriptor  `yaml:"seedBundle"`
-	Site     *Descriptor `yaml:"siteBundle,omitempty"`
+	SiteNodeProvider string      `yaml:"siteNodeProvider"`
+	Seed             Descriptor  `yaml:"seed"`
+	ManagementPlane  *Descriptor `yaml:"managementPlane,omitempty"`
 }
 type Descriptor struct {
 	BundleInfo     string               `yaml:"bundleInfo,omitempty"`
@@ -83,14 +83,14 @@ func Load(filename, provider string) (Manifest, error) {
 	if m.APIVersion != "nvke.nvidia.com/v1alpha1" || m.Kind != "NVKEInstallManifest" || !identifier.MatchString(m.Metadata.Name) {
 		return m, errors.New("invalid NVKEInstallManifest identity or version")
 	}
-	if m.Provider != provider {
-		return m, fmt.Errorf("seed provider %q does not match site spec provider %q", m.Provider, provider)
+	if m.SiteNodeProvider != provider {
+		return m, fmt.Errorf("siteNodeProvider %q does not match site spec provider %q", m.SiteNodeProvider, provider)
 	}
 	if err = m.Seed.validate("seed", provider); err != nil {
 		return m, err
 	}
-	if m.Site != nil {
-		err = m.Site.validate("site", provider)
+	if m.ManagementPlane != nil {
+		err = m.ManagementPlane.validate("site", provider)
 	}
 	return m, err
 }

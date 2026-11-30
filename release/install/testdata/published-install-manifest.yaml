@@ -5,8 +5,8 @@ apiVersion: nvke.nvidia.com/v1alpha1
 kind: NVKEInstallManifest
 metadata:
   name: colima
-capiInfraProvider: provisioned
-seedBundle:
+siteNodeProvider: provisioned
+seed:
   deploymentTool: helmfile
   location: oci://172.26.0.1:5123/nvke/install-seed
   digest: sha256:5c57fe5b319e8bc1ce697d9f1254832847eb6c875ca954376d6ca191cdbbf5b3
@@ -60,7 +60,7 @@ seedBundle:
     to:
       component: nvke-controller
       path: spiffe.trustDomain
-siteBundle:
+managementPlane:
   deploymentTool: helmfile
   location: oci://172.26.0.1:5123/nvke/install-site
   digest: sha256:0447127858bb3184f64ceea4df0899ba34140beff5c7723ac9905e2797856b20

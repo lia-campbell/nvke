@@ -15,7 +15,7 @@ CLUSTER_SCOPED = {"Namespace","ClusterRole","ClusterRoleBinding","CustomResource
 
 out = Path(sys.argv[1])
 manifest = yaml.safe_load((out / "install-manifest.yaml").read_bytes())
-seed_provider = {"provisioned": "provisioned-provider", "nico": "capnico"}[manifest["capiInfraProvider"]]
+seed_provider = {"provisioned": "provisioned-provider", "nico": "capnico"}[manifest["siteNodeProvider"]]
 
 for role, provider in (("seed", seed_provider), ("site", "capnico")):
     with tempfile.TemporaryDirectory() as d:

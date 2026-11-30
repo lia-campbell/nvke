@@ -379,10 +379,10 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		if err != nil {
 			return err
 		}
-		if opts.resumeSiteBundle && manifest.Site == nil {
+		if opts.resumeSiteBundle && manifest.ManagementPlane == nil {
 			return errors.New("resume requires a site bundle")
 		}
-		inputs, err = installbundle.ReadInputs(inv, inv.EffectiveTrustDomain(bootstrapengine.DefaultConfig().ClusterName), manifest.Site != nil)
+		inputs, err = installbundle.ReadInputs(inv, inv.EffectiveTrustDomain(bootstrapengine.DefaultConfig().ClusterName), manifest.ManagementPlane != nil)
 		if err != nil {
 			return err
 		}
@@ -396,8 +396,8 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		if err != nil {
 			return fmt.Errorf("seed preflight: %w", err)
 		}
-		if manifest.Site != nil {
-			siteBundle, err = installbundle.Verify(ctx, stage, "site", *manifest.Site, trust)
+		if manifest.ManagementPlane != nil {
+			siteBundle, err = installbundle.Verify(ctx, stage, "site", *manifest.ManagementPlane, trust)
 			if err != nil {
 				return fmt.Errorf("site preflight: %w", err)
 			}

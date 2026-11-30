@@ -25,8 +25,8 @@ cd "$stage"
 python3 - <<'PYCHECK'
 import hashlib, pathlib, yaml
 manifest = yaml.safe_load(pathlib.Path("install-manifest.yaml").read_bytes())
-for role in ("seed", "site"):
-    bundle = manifest[role + "Bundle"]
+for role, field in (("seed", "seed"), ("site", "managementPlane")):
+    bundle = manifest[field]
     archive = pathlib.Path(role + ".tar.gz")
     if (bundle["location"] != "file:./" + archive.name
             or bundle["digest"] != "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()):
@@ -43,15 +43,15 @@ python3 - "$stage" "$registry" <<'PY'
 import copy, json, pathlib, sys, yaml
 stage = pathlib.Path(sys.argv[1])
 manifest = yaml.safe_load(pathlib.Path("install-manifest.yaml").read_bytes())
-for role in ("seed", "site"):
+for role, field in (("seed", "seed"), ("site", "managementPlane")):
     digest = json.loads((stage / (role + ".json")).read_bytes())["digest"]
-    bundle = manifest[role + "Bundle"]
+    bundle = manifest[field]
     bundle.update(location=f"oci://{sys.argv[2]}/install-{role}", digest=digest)
     # Older inputs can share settings through YAML aliases. Publish each binding in full.
     if "installTimeSettings" in bundle:
         bundle["installTimeSettings"] = [copy.deepcopy(binding) for binding in bundle["installTimeSettings"]]
 (stage / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-del manifest["siteBundle"]
+del manifest["managementPlane"]
 (stage / "seed-only.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 PY
 mv "$stage/seed-only.yaml" "$dest/seed-only.yaml"

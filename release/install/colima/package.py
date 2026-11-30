@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-from urllib.request import Request, urlopen
 import yaml
 
 root = Path(__file__).resolve().parents[1]
@@ -36,27 +35,25 @@ def fetch_chart(name):
     entry = metadata[name]
     cache = out / "chart-cache" / (entry["archiveDigest"].split(":")[1]+".tgz")
     if cache.exists():
-        data=cache.read_bytes()
-        if digest(data) != entry["archiveDigest"]:
-            raise ValueError("cached chart digest mismatch: "+name)
-        return data
-    repository = entry["reference"].removeprefix("oci://localhost:5001/")
-    url = "http://localhost:5001/v2/" + repository
-    req = Request(url + "/manifests/" + entry["manifestDigest"], headers={"Accept": "application/vnd.oci.image.manifest.v1+json"})
-    manifest = urlopen(req, timeout=30).read()
-    assert digest(manifest) == entry["manifestDigest"], name
-    descriptor, = json.loads(manifest)["layers"]
-    assert descriptor["digest"] == entry["archiveDigest"], name
-    data = urlopen(url + "/blobs/" + descriptor["digest"], timeout=30).read()
-    assert len(data) == descriptor["size"] and digest(data) == entry["archiveDigest"], name
-    cache.parent.mkdir(exist_ok=True)
-    cache.write_bytes(data)
+        data = cache.read_bytes()
+    else:
+        chart = yaml.safe_load((repo / "deploy/nico" / name / "release.yaml").read_bytes())["chart"]
+        with tempfile.TemporaryDirectory() as scratch:
+            subprocess.run(["helm", "pull", chart["name"], "--repo", chart["repository"],
+                            "--version", entry["version"], "--destination", scratch], check=True)
+            data = (Path(scratch) / f"{chart['name']}-{entry['version']}.tgz").read_bytes()
+    if digest(data) != entry["archiveDigest"]:
+        raise ValueError(f"chart archive differs from the lab inventory: {name}")
+    if not cache.exists():
+        cache.parent.mkdir(exist_ok=True)
+        cache.write_bytes(data)
     return data
 
-archives = {name: fetch_chart(name) for name in metadata}
-manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name": "colima"}, capiInfraProvider="provisioned")
+# The controller and PostgreSQL charts come from this checkout.
+archives = {name: fetch_chart(name) for name in ("temporal", "spire", "spire-crds")}
+manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name": "colima"}, siteNodeProvider="provisioned")
 settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
-for role in ("seed", "site"):
+for role, field in (("seed", "seed"), ("site", "managementPlane")):
     components = {}
     src = out / role
     with tempfile.TemporaryDirectory() as tmp:
@@ -115,7 +112,7 @@ for role in ("seed", "site"):
             for f in sorted(stage.rglob("*")):
                 if f.is_file() and (f.parent == stage or f.parent == charts or f.name in ("values.yaml", "cluster-values.yaml")) and (f.suffix in (".yaml",".tgz")):
                     tar.add(f, arcname=f.relative_to(stage), recursive=False)
-        manifest[role + "Bundle"] = {
+        manifest[field] = {
             "deploymentTool": "helmfile",
             "location": "file:./" + archive.name,
             "digest": digest(archive.read_bytes()),

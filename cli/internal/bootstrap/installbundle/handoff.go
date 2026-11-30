@@ -42,8 +42,8 @@ func siteHandoff(ctx context.Context, kube string, m Manifest, i Inputs) (handof
 		return handoff{}, errors.New("site has no kube-system identity")
 	}
 	h := handoff{ClusterUID: string(system.UID), Version: 1, Kubeconfig: abs, SeedDigest: m.Seed.Digest, ClusterName: i.Site.ClusterName, TrustDomain: i.Domain}
-	if m.Site != nil {
-		h.SiteDigest = m.Site.Digest
+	if m.ManagementPlane != nil {
+		h.SiteDigest = m.ManagementPlane.Digest
 	}
 	return h, err
 }

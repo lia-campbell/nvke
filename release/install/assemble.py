@@ -145,9 +145,9 @@ def main():
     charts, images = run_outputs(args)
     args.output.mkdir(exist_ok=True, parents=True)
     manifest = {"apiVersion": "nvke.nvidia.com/v1alpha1", "kind": "NVKEInstallManifest",
-                "metadata": {"name": args.name}, "capiInfraProvider": args.provider}
-    for role in ("seed", "site"):
-        manifest[role + "Bundle"] = assemble(getattr(args, role).resolve(), role, args.output, charts, images)
+                "metadata": {"name": args.name}, "siteNodeProvider": args.provider}
+    for role, field in (("seed", "seed"), ("site", "managementPlane")):
+        manifest[field] = assemble(getattr(args, role).resolve(), role, args.output, charts, images)
     schema = yaml.safe_load(pathlib.Path(__file__).with_name("manifest.schema.yaml").read_bytes())
     Draft202012Validator(schema).validate(manifest)
     (args.output / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
