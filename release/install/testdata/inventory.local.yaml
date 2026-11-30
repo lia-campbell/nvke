@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: aicr.run/v1beta1
 kind: ArtifactInventory
 metadata:
@@ -38,3 +41,8 @@ artifacts:
     reference: oci://localhost:5001/nvke/images/nke-controller
     version: "0.0.0-local"
     manifestDigest: sha256:8e3e7728d94d2e36d8b9fee6429bf26cee0e7ab02cb9c2eb4661445d03d7e634
+  - name: controller-profiles
+    type: image
+    reference: oci://172.26.0.1:5123/nvke/profiles
+    version: "lab"
+    manifestDigest: sha256:66acd78683286daf1ef0b00838c27d21c67467314df23835cd56fd5668ce439f

@@ -27,4 +27,12 @@ images:
           repository: /image/repository
           digest: /image/digest
           clearTag: /image/tag
+  controller-profiles:
+    targets:
+      - component: nvke-controller
+        valuesFile: components/nvke-controller/values.yaml
+        write:
+          repository: /profiles/image/repository
+          digest: /profiles/image/digest
+          clearTag: /profiles/image/tag
 ignoredArtifacts: {}

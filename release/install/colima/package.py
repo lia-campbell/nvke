@@ -1,9 +1,11 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 """Package AICR Helmfile outputs using chart archives verified against the lab inventory."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tarfile
@@ -50,15 +52,9 @@ def fetch_chart(name):
     cache.write_bytes(data)
     return data
 
-def merge(left, right):
-    for k, v in right.items():
-        if isinstance(v, dict) and isinstance(left.get(k), dict):
-            merge(left[k], v)
-        else:
-            left[k] = v
-
 archives = {name: fetch_chart(name) for name in metadata}
 manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name":"colima"}, contractVersion=1, capiInfraProvider="provisioned")
+settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
 for role in ("seed", "site"):
     components = {}
     src = out / role
@@ -87,17 +83,6 @@ for role in ("seed", "site"):
                     if name == "provisioned-provider":
                         for f in (stage / chart / "templates").glob("*.yaml"):
                             f.write_text(f.read_text().replace("docker.io/library/cluster-api-provider-provisioned:latest", f"{registry}/nvke/provider@{pins['provider']}"))
-                    if role == "site" and name in ("capi-core","capi-bootstrap","capi-control-plane"):
-                        for file in (stage / chart / "templates").glob("*.yaml"):
-                            docs = re.split(r"(?m)^---[ \t]*$",file.read_text())
-                            for i,doc in enumerate(docs):
-                                if not re.search(r"(?m)^kind: Deployment$",doc):
-                                    continue
-                                obj = yaml.safe_load(doc)
-                                patch = repo / "controller/deploy/k8s/capi-spiffe-exec-auth" / (obj["metadata"]["name"]+".yaml")
-                                if patch.is_file():
-                                    docs[i] = subprocess.check_output(["kubectl","patch","--local=true","--type=strategic","-f","-","--patch-file",patch,"-o","yaml"],input=doc.encode()).decode()
-                            file.write_text("\n---\n".join(docs))
                 else:
                     chartname = source.split("/")[-1]
                     release["chart"] = "./postgres-chart" if name == "postgres" else "./charts/" + chartname + ".tgz"
@@ -111,25 +96,9 @@ for role in ("seed", "site"):
                 if name == "postgres":
                     values.setdefault("auth", {})["existingSecret"] = "postgres-postgresql"
                 if name == "nvke-controller":
-                    if role == "site":
-                        merge(values, yaml.safe_load((repo / "deploy/nico/controller/overlay.yaml").read_bytes()))
-                        values["secrets"].update(createDbSecret=False, dbSecretName="nvke-database", dbSecretKey="database-connection-string", dgxcTenantCredSecretName="dgxc-tenant-credentials")
-                        values["serviceMonitor"] = {"enabled":False}
-                    values["nvkeSystemNamespace"]={"create":False}
-                    if role == "site":
-                        values["spiffe"]["spire"]["serverAddress"]="172.26.0.10"
                     values["image"] = {"repository":registry+"/nvke/controller","digest":pins["controller"],"tag":"","pullPolicy":"IfNotPresent"}
                     values["profiles"] = {"path":"/profiles","image":{"enabled":True,"repository":registry+"/nvke/profiles","digest":pins["profiles"],"tag":""}}
-                if role == "site" and name == "spire-post":
-                    shutil.copyfile(repo/"deploy/nico/spire-tpm-pubhashes/spire-tpm-pubhashes.yaml",stage/release["chart"]/"templates/tpm-pubhashes.yaml")
-                if name == "spire":
-                    values["spire-server"]["nodeAttestor"] = {"tpmDirect":{"enabled":True}}
-                    if role == "site":
-                        values["spire-server"]["extraVolumes"] = [{"name":"tpm-pubhashes","configMap":{"name":"tpm-pubhashes","optional":True}}]
-                        values["spire-server"]["extraVolumeMounts"] = [{"name":"tpm-pubhashes","mountPath":"/run/spire/data/tpm-direct/hashes","readOnly":True}]
                 write_yaml(valuespath, values)
-                if name in {"cert-manager","capi-core","capi-bootstrap","capi-control-plane","capnico","provisioned-provider","lab-storage"}:
-                    release["namespace"] = "kube-system"
                 chart_path = stage / release["chart"]
                 if chart_path.is_dir():
                     with tempfile.TemporaryDirectory() as packed:
@@ -145,5 +114,5 @@ for role in ("seed", "site"):
             for f in sorted(stage.rglob("*")):
                 if f.is_file() and (f.parent == stage or f.parent == charts or f.name in ("values.yaml", "cluster-values.yaml")) and (f.suffix in (".yaml",".tgz")):
                     tar.add(f, arcname=f.relative_to(stage), recursive=False)
-        manifest[role+"Bundle"]={"deploymentTool":"helmfile","location":"file:./"+archive.name,"digest":digest(archive.read_bytes()),"components":components,"installTimeSettings":[{"from":"spire.trustDomain","to":{"component":"spire","path":"global.spire.trustDomain"}},{"from":"spire.trustDomain","to":{"component":"nvke-controller","path":"spiffe.trustDomain"}},{"from":"clusterName","to":{"component":"spire","path":"global.spire.clusterName"}}]}
+        manifest[role+"Bundle"]={"deploymentTool":"helmfile","location":"file:./"+archive.name,"digest":digest(archive.read_bytes()),"components":components,"installTimeSettings":settings["common"] + settings.get(role, [])}
 write_yaml(out / "install-manifest.yaml", manifest)

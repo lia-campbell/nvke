@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: aicr.run/v1beta1
 kind: RecipeMetadata
 metadata:
@@ -5,7 +8,7 @@ metadata:
 spec:
   base: base
   criteria:
-    intent: seed
+    intent: seed-nico
   componentRefs:
     - name: cert-manager
       type: Helm
@@ -60,6 +63,13 @@ spec:
     - name: nvke-controller
       type: Helm
       valuesFile: components/nvke-controller/values.yaml
+      overrides:
+        supportedInfraProviders: nico
+        controllers:
+          nico:
+            enabled: true
+        secrets:
+          dgxcTenantCredSecretName: dgxc-tenant-credentials
       manifestFiles:
         - components/nvke-controller/manifests/controller-nodeport.yaml
       dependencyRefs:

@@ -5,7 +5,9 @@
 # The init script creates the database the controller connects to.
 # The key stays init-cwe.sql, so it replaces the chart's default script.
 #
-# auth.password is an install-time value. See config/seed.yaml.
+# Bootstrap creates the credential Secret and preserves it across retries.
+auth:
+  existingSecret: postgres-postgresql
 initdb:
   scripts:
     init-cwe.sql: |

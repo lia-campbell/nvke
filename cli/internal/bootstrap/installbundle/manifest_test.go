@@ -16,6 +16,11 @@ func TestRequiredComponents(t *testing.T) {
 	if err := d.validate("seed", "provisioned"); err != nil {
 		t.Fatal(err)
 	}
+	components["capnico"] = components["provisioned-provider"]
+	if err := d.validate("seed", "provisioned"); err == nil {
+		t.Fatal("accepted both infrastructure providers")
+	}
+	delete(components, "capnico")
 	delete(components, "provisioned-provider")
 	if err := d.validate("seed", "provisioned"); err == nil || !strings.Contains(err.Error(), "provisioned-provider") {
 		t.Fatalf("missing required provider: %v", err)

@@ -21,6 +21,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/controllerdeploy"
 	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/sitespec"
@@ -29,13 +30,17 @@ import (
 
 type Inputs struct {
 	Site                                                    *sitespec.SiteSpec
-	Domain                                                  string
+	Domain, SiteEndpoint                                    string
 	Endpoint, Org, APIName, Token, User, Password, Database string
 	CA, Key                                                 []byte
 }
 
 func ReadInputs(s *sitespec.SiteSpec, domain string, siteBundle bool) (Inputs, error) {
 	i := Inputs{Site: s, Domain: domain, Endpoint: os.Getenv("NVKECTL_NICO_ENDPOINT"), Org: os.Getenv("NVKECTL_NICO_ORG_ID"), APIName: os.Getenv("NVKECTL_NICO_API_NAME"), Token: os.Getenv("NVKECTL_NICO_TOKEN"), User: os.Getenv("NVKECTL_NODE_USER"), Password: os.Getenv("NVKECTL_NODE_PASSWORD"), Database: os.Getenv("NVKECTL_DATABASE_PASSWORD")}
+	i.SiteEndpoint = s.Cluster.ControlPlaneVIP
+	if i.SiteEndpoint == "" && len(s.Cluster.Nodes) == 1 {
+		i.SiteEndpoint = s.Cluster.Nodes[0].IP
+	}
 	if siteBundle {
 		u, e := url.Parse(i.Endpoint)
 		if e != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || (u.Scheme == "http" && os.Getenv(sitespec.NicoInsecureEndpointEnv) != "1") || u.User != nil || i.Org == "" || i.Token == "" || i.User == "" || i.Password == "" {
@@ -69,6 +74,9 @@ func ensureSecret(ctx context.Context, k kubernetes.Interface, ns, name string, 
 	obj, err = client.Get(ctx, name, meta.GetOptions{})
 	if err != nil {
 		return nil, err
+	}
+	if obj.Type != core.SecretTypeOpaque || obj.Labels["app.kubernetes.io/managed-by"] != "nvkectl" {
+		return nil, fmt.Errorf("existing Secret %s/%s has incompatible type or ownership", ns, name)
 	}
 	for key, want := range data {
 		if len(obj.Data[key]) == 0 || ((!generated || key != "password") && !bytes.Equal(obj.Data[key], want)) {
@@ -140,8 +148,14 @@ func (b *Verified) overrides(name string, i Inputs) map[string]any {
 			continue
 		}
 		value := i.Site.ClusterName
-		if binding.From == "spire.trustDomain" {
+		switch binding.From {
+		case "spire.trustDomain":
 			value = i.Domain
+		case "site.controlPlaneEndpoint":
+			value = i.SiteEndpoint
+			if value == "" {
+				continue
+			}
 		}
 		fields := strings.Split(binding.To.Path, ".")
 		parent := values
@@ -181,6 +195,17 @@ func (b *Verified) Install(ctx context.Context, kube string, i Inputs) error {
 	abs, e := filepath.Abs(kube)
 	if e != nil {
 		return e
+	}
+	if b.role == "site" && i.SiteEndpoint == "" {
+		config, err := clientcmd.BuildConfigFromFlags("", abs)
+		if err != nil {
+			return err
+		}
+		endpoint, err := url.Parse(config.Host)
+		if err != nil || endpoint.Hostname() == "" {
+			return errors.New("site kubeconfig has no API endpoint")
+		}
+		i.SiteEndpoint = endpoint.Hostname()
 	}
 	k, e := untaint.NewClient(abs)
 	if e != nil {

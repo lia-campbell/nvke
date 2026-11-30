@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # Publish complete OCI subjects and emit descriptors only after both signatures succeed.
 set -euo pipefail
 out=$(cd "${1:?bundle directory}" && pwd)
@@ -16,7 +19,19 @@ if [[ ${NVKE_INSTALL_PLAIN_HTTP:-0} == 1 ]]; then
   signing+=(--allow-insecure-registry)
 fi
 if [[ ${NVKE_INSTALL_OFFLINE_KEY:-0} == 1 ]]; then signing+=(--tlog-upload=false); fi
-cd "$out"
+# Keep the validated bytes stable until ORAS has uploaded both layers.
+cp "$out/seed.tar.gz" "$out/site.tar.gz" "$out/install-manifest.yaml" "$stage/"
+cd "$stage"
+python3 - <<'PYCHECK'
+import hashlib, pathlib, yaml
+manifest = yaml.safe_load(pathlib.Path("install-manifest.yaml").read_bytes())
+for role in ("seed", "site"):
+    bundle = manifest[role + "Bundle"]
+    archive = pathlib.Path(role + ".tar.gz")
+    if (bundle["location"] != "file:./" + archive.name
+            or bundle["digest"] != "sha256:" + hashlib.sha256(archive.read_bytes()).hexdigest()):
+        raise ValueError(f"{role} archive does not match its input descriptor")
+PYCHECK
 for role in seed site; do
   repository="$registry/install-$role"
   oras push "${transport[@]}" --format json "$repository:${NVKE_INSTALL_TAG:?publication tag}" \

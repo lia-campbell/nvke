@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 # The late-start experiment: require a working production stack while the simulator is absent.
 set -euo pipefail
 source /root/nvke-local-site/env.sh

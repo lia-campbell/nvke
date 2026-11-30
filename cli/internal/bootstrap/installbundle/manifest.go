@@ -109,6 +109,11 @@ func (d Descriptor) validate(role, provider string) error {
 	if role == "seed" && provider == "provisioned" {
 		infra = "provisioned-provider"
 	}
+	for _, excluded := range []string{"nico-sim", "nico-simulator", "capnico", "provisioned-provider"} {
+		if _, present := d.Components[excluded]; present && excluded != infra {
+			return fmt.Errorf("%s bundle must exclude component %q", role, excluded)
+		}
+	}
 	for _, name := range append(required, infra) {
 		if _, ok := d.Components[name]; !ok {
 			return fmt.Errorf("%s bundle missing required component %q", role, name)
@@ -123,6 +128,9 @@ func (d Descriptor) validate(role, provider string) error {
 	for _, b := range d.Settings {
 		target := b.To.Component + "." + b.To.Path
 		allowed := map[string]string{"spire.global.spire.clusterName": "clusterName", "spire.global.spire.trustDomain": "spire.trustDomain", "nvke-controller.spiffe.trustDomain": "spire.trustDomain"}
+		if role == "site" {
+			allowed["nvke-controller.spiffe.spire.serverAddress"] = "site.controlPlaneEndpoint"
+		}
 		source, ok := allowed[target]
 		if !ok || b.From != source || seen[target] {
 			return fmt.Errorf("%s: unsupported or duplicate binding %s -> %s", role, b.From, target)

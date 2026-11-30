@@ -429,7 +429,7 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		if _, err := os.Stat(kube); err != nil {
 			return err
 		}
-		if err := installbundle.CheckHandoff(kube, manifest, inputs); err != nil {
+		if err := installbundle.CheckHandoff(ctx, kube, manifest, inputs); err != nil {
 			return err
 		}
 		return installSite(phases.enter("site_install", nil), kube)
@@ -682,7 +682,7 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 			"and keep it with the cluster's other credentials.\n", inv.ClusterName, etcdKeyPath(opts, inv.ClusterName))
 	}
 	if seedBundle != nil {
-		if err := installbundle.WriteHandoff(kubeconfigPath, manifest, inputs); err != nil {
+		if err := installbundle.WriteHandoff(ctx, kubeconfigPath, manifest, inputs); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "Site install handoff: %s.install.yaml\n", kubeconfigPath)

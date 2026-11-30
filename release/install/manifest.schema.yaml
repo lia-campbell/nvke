@@ -16,14 +16,19 @@ properties:
     properties:
       name: {$ref: '#/$defs/name'}
   capiInfraProvider: {enum: [provisioned, nico]}
-  seedBundle: {$ref: '#/$defs/bundle'}
+  seedBundle:
+    allOf:
+      - {$ref: '#/$defs/bundle'}
+      - properties:
+          installTimeSettings:
+            not: {contains: {properties: {from: {const: site.controlPlaneEndpoint}}}}
   siteBundle:
     allOf:
       - {$ref: '#/$defs/bundle'}
-      - {properties: {components: {required: [capnico]}}}
+      - {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}
 if: {properties: {capiInfraProvider: {const: provisioned}}}
-then: {properties: {seedBundle: {properties: {components: {required: [provisioned-provider]}}}}}
-else: {properties: {seedBundle: {properties: {components: {required: [capnico]}}}}}
+then: {properties: {seedBundle: {properties: {components: {required: [provisioned-provider], not: {required: [capnico]}}}}}}
+else: {properties: {seedBundle: {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}}}
 $defs:
   name: {type: string, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
   digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
@@ -39,6 +44,7 @@ $defs:
       components:
         type: object
         required: [cert-manager, capi-core, capi-bootstrap, capi-control-plane, spire-crds, spire, nvke-controller, postgres, temporal]
+        not: {anyOf: [{required: [nico-sim]}, {required: [nico-simulator]}]}
         propertyNames: {$ref: '#/$defs/name'}
         additionalProperties:
           type: object
@@ -55,3 +61,4 @@ $defs:
             - const: {from: clusterName, to: {component: spire, path: global.spire.clusterName}}
             - const: {from: spire.trustDomain, to: {component: spire, path: global.spire.trustDomain}}
             - const: {from: spire.trustDomain, to: {component: nvke-controller, path: spiffe.trustDomain}}
+            - const: {from: site.controlPlaneEndpoint, to: {component: nvke-controller, path: spiffe.spire.serverAddress}}

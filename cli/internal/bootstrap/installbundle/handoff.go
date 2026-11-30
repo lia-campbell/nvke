@@ -3,16 +3,20 @@
 package installbundle
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 
 	"gopkg.in/yaml.v3"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/untaint"
 	"github.com/dsx-ai-factory/nvke/cli/internal/util"
 )
 
 type handoff struct {
+	ClusterUID  string `yaml:"clusterUID"`
 	Version     int    `yaml:"contractVersion"`
 	Kubeconfig  string `yaml:"kubeconfig"`
 	SeedDigest  string `yaml:"seedDigest"`
@@ -21,17 +25,31 @@ type handoff struct {
 	TrustDomain string `yaml:"trustDomain"`
 }
 
-func siteHandoff(kube string, m Manifest, i Inputs) (handoff, error) {
+func siteHandoff(ctx context.Context, kube string, m Manifest, i Inputs) (handoff, error) {
 	abs, err := filepath.Abs(kube)
-	h := handoff{Version: 1, Kubeconfig: abs, SeedDigest: m.Seed.Digest, ClusterName: i.Site.ClusterName, TrustDomain: i.Domain}
+	if err != nil {
+		return handoff{}, err
+	}
+	client, err := untaint.NewClient(abs)
+	if err != nil {
+		return handoff{}, err
+	}
+	system, err := client.CoreV1().Namespaces().Get(ctx, "kube-system", meta.GetOptions{})
+	if err != nil {
+		return handoff{}, err
+	}
+	if system.UID == "" {
+		return handoff{}, errors.New("site has no kube-system identity")
+	}
+	h := handoff{ClusterUID: string(system.UID), Version: 1, Kubeconfig: abs, SeedDigest: m.Seed.Digest, ClusterName: i.Site.ClusterName, TrustDomain: i.Domain}
 	if m.Site != nil {
 		h.SiteDigest = m.Site.Digest
 	}
 	return h, err
 }
 
-func WriteHandoff(kube string, m Manifest, i Inputs) error {
-	h, err := siteHandoff(kube, m, i)
+func WriteHandoff(ctx context.Context, kube string, m Manifest, i Inputs) error {
+	h, err := siteHandoff(ctx, kube, m, i)
 	if err != nil {
 		return err
 	}
@@ -42,8 +60,8 @@ func WriteHandoff(kube string, m Manifest, i Inputs) error {
 	return util.WritePrivateFile(kube+".install.yaml", b)
 }
 
-func CheckHandoff(kube string, m Manifest, i Inputs) error {
-	want, err := siteHandoff(kube, m, i)
+func CheckHandoff(ctx context.Context, kube string, m Manifest, i Inputs) error {
+	want, err := siteHandoff(ctx, kube, m, i)
 	if err != nil {
 		return err
 	}

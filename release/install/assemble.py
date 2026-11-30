@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Assemble vendored Helmfile states against one complete NVKR release export."""
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Assemble vendored Helmfile states from one verified NVKR publication."""
 import argparse
 import hashlib
 import json
@@ -9,6 +12,7 @@ import subprocess
 import tarfile
 
 import yaml
+from jsonschema import Draft202012Validator
 
 
 def digest(data):
@@ -39,20 +43,28 @@ def image_refs(value):
             yield from image_refs(child)
 
 
-def run_outputs(release):
-    outputs = release["outputs"]
-    if (release["schemaVersion"] != "nvkr.dev/release-description/v1"
-            or release["declaredQualification"] != "pipeline-attested"
-            or release["inspectionDetails"]["outputSelection"] != "all"
-            or release["totalOutputs"] != len(outputs)
-            or not release["reference"].endswith("@" + release["rootDigest"])):
-        raise ValueError("a complete pipeline-attested release export is required")
+def run_outputs(args):
+    if not re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", args.reference):
+        raise ValueError("expected a digest-addressed NVKR release")
+    command = ["nvkr", "release", "verify", "--reference", args.reference,
+               "--lane", "pipeline-attested", "--scope", "artifact-publication",
+               "--issuer", args.issuer, "--identity", args.identity,
+               "--cosign", args.cosign, "--cosign-digest", args.cosign_digest]
+    if args.anonymous:
+        command.append("--anonymous")
+    release = json.loads(subprocess.check_output(command))
+    if (release["schemaVersion"] != "nvkr.dev/release/v4"
+            or release["subject"] != args.reference or release["lane"] != "pipeline-attested"
+            or release["scope"] != "artifact-publication"):
+        raise ValueError("unexpected NVKR verification result")
+    if not any(a["kind"] == "executable" and "nvkectl" in a["components"] for a in release["artifacts"]):
+        raise ValueError("Run does not include nvkectl")
     images = set()
     charts = set()
-    for entry in outputs:
+    for entry in release["artifacts"]:
         ref = entry.get("reference", "")
         if not ref or not ref.endswith("@" + entry["digest"]):
-            continue
+            raise ValueError("release contains an unpinned artifact")
         if entry["kind"] == "helm-oci":
             manifest = subprocess.check_output(["oras", "manifest", "fetch", ref])
             if digest(manifest) != entry["digest"]:
@@ -62,10 +74,13 @@ def run_outputs(release):
             if len(layers) != 1:
                 raise ValueError(f"expected one chart layer for {ref}")
             charts.add(layers[0]["digest"])
-        index = entry.get("imageIndex") or {}
-        platforms = {p["platform"] for p in index.get("children", [])}
-        if {"linux/amd64", "linux/arm64"} <= platforms:
-            images.add(ref)
+        elif entry["kind"] == "oci":
+            manifest = subprocess.check_output(["oras", "manifest", "fetch", ref])
+            if digest(manifest) != entry["digest"]:
+                raise ValueError(f"image subject mismatch for {ref}")
+            platforms = [child.get("platform", {}) for child in json.loads(manifest).get("manifests", [])]
+            if {"amd64", "arm64"} <= {p.get("architecture") for p in platforms if p.get("os") == "linux"}:
+                images.add(ref)
     return charts, images
 
 
@@ -106,9 +121,10 @@ def assemble(root, role, output, charts, images):
     with tarfile.open(archive, "w:gz") as tar:
         for file in sorted(files):
             tar.add(file, arcname=file.relative_to(root), recursive=False)
+    settings = yaml.safe_load((pathlib.Path(__file__).parent / "config/settings.yaml").read_bytes())
     descriptor = {"deploymentTool": "helmfile", "location": "./" + archive.name,
                   "digest": digest(archive.read_bytes()), "components": components,
-                  "installTimeSettings": yaml.safe_load(local_file(root, "bindings.yaml").read_bytes())}
+                  "installTimeSettings": settings["common"] + settings.get(role, [])}
     if (root / "bundle-info.yaml").exists():
         descriptor["bundleInfo"] = "bundle-info.yaml"
     descriptor["location"] = "file:" + descriptor["location"]
@@ -117,19 +133,23 @@ def assemble(root, role, output, charts, images):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", required=True, type=pathlib.Path)
+    for flag in ("--reference", "--issuer", "--identity", "--cosign", "--cosign-digest"):
+        parser.add_argument(flag, required=True)
+    parser.add_argument("--anonymous", action="store_true")
     parser.add_argument("--seed", required=True, type=pathlib.Path)
     parser.add_argument("--site", required=True, type=pathlib.Path)
     parser.add_argument("--output", required=True, type=pathlib.Path)
     parser.add_argument("--name", required=True)
     parser.add_argument("--provider", choices=["provisioned", "nico"], required=True)
     args = parser.parse_args()
-    charts, images = run_outputs(json.loads(args.release.read_bytes()))
+    charts, images = run_outputs(args)
     args.output.mkdir(exist_ok=True, parents=True)
     manifest = {"apiVersion": "nvke.nvidia.com/v1alpha1", "kind": "NVKEInstallManifest",
                 "contractVersion": 1, "metadata": {"name": args.name}, "capiInfraProvider": args.provider}
     for role in ("seed", "site"):
         manifest[role + "Bundle"] = assemble(getattr(args, role).resolve(), role, args.output, charts, images)
+    schema = yaml.safe_load(pathlib.Path(__file__).with_name("manifest.schema.yaml").read_bytes())
+    Draft202012Validator(schema).validate(manifest)
     (args.output / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 
 

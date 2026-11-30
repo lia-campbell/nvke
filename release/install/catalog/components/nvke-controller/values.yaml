@@ -62,6 +62,9 @@ temporal:
   host: temporal-frontend.temporal.svc.cluster.local
   port: 7233
 
+nvkeSystemNamespace:
+  create: false
+
 # The address is the Service of the spire release in the spire-server namespace.
 # className matches the SPIRE controller manager's class.
 # trustDomain matches global.spire.trustDomain of the spire release.
@@ -78,14 +81,18 @@ nvkeOIDCAuth:
 
 profiles:
   path: /profiles
+  image:
+    enabled: true
+    repository: ""
+    digest: ""
+    tag: ""
 
 cni:
   installAfterInit: true
 
 allowControlPlaneWithoutVIP: false
 
-# This stack installs no Cluster API provider.
-# The values stay as the seed sets them for its default provider.
+# The provisioned seed uses the infra controller. NICo recipes override these fields.
 supportedInfraProviders: infra
 controllers:
   nico:

@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+import copy
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import yaml
+from jsonschema import Draft202012Validator
+
+import assemble
+
+
+class ManifestTests(unittest.TestCase):
+    def test_published_roles(self):
+        root = pathlib.Path(__file__).parent
+        schema = yaml.safe_load((root / "manifest.schema.yaml").read_bytes())
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema)
+        manifest = yaml.safe_load((root / "testdata/published-install-manifest.yaml").read_bytes())
+        validator.validate(manifest)
+        seed = copy.deepcopy(manifest)
+        del seed["siteBundle"]
+        validator.validate(seed)
+        for name in ("capnico", "nico-sim"):
+            with self.subTest(component=name):
+                invalid = copy.deepcopy(seed)
+                invalid["seedBundle"]["components"][name] = seed["seedBundle"]["components"]["capi-core"]
+                self.assertFalse(validator.is_valid(invalid))
+        del manifest["siteBundle"]["components"]["capnico"]
+        self.assertFalse(validator.is_valid(manifest))
+
+    def test_prepare_preserves_aicr_vendored_chart_and_settings(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work) / "input"
+            wrapper = root / "001-spire"
+            (wrapper / "charts").mkdir(parents=True)
+            (root / "helmfile.yaml").write_text("helmfiles: [{path: level-0.yaml}]")
+            (root / "level-0.yaml").write_text(
+                "helmDefaults: {wait: true, timeout: 600}\n"
+                "releases: [{name: spire, namespace: spire-server, chart: ./001-spire, "
+                "values: [./001-spire/values.yaml]}]")
+            (wrapper / "Chart.yaml").write_text(yaml.safe_dump({
+                "name": "spire-wrapper", "description": "Generated wrapper chart vendoring spire@1.2.3 for spire.",
+                "annotations": {"aicr.run/generated-by": "1.0"}, "dependencies": [{"name": "spire", "repository": ""}]}))
+            (wrapper / "values.yaml").write_text("spire: {global: {example: value}}")
+            archive = b"byte-preserved upstream archive"
+            (wrapper / "charts/spire-1.2.3.tgz").write_bytes(archive)
+            target = pathlib.Path(work) / "prepared"
+            subprocess.run([sys.executable, pathlib.Path(__file__).with_name("prepare-charts.py"), root, target], check=True)
+            self.assertEqual((target / "charts/spire.tgz").read_bytes(), archive)
+            self.assertEqual(yaml.safe_load((target / "001-spire/values.yaml").read_bytes()), {"global": {"example": "value"}})
+
+    def test_verified_release_inventory(self):
+        chart_digest = assemble.digest(b"vendored chart")
+        chart = json.dumps({"layers": [{"mediaType": "application/vnd.cncf.helm.chart.content.v1.tar+gzip",
+                                        "digest": chart_digest}]}).encode()
+        index = json.dumps({"manifests": [{"platform": {"os": "linux", "architecture": arch}}
+                                          for arch in ("amd64", "arm64")]}).encode()
+        raw = {"chart": chart, "image": index, "nvkectl": b"executable"}
+        outputs = [{"kind": kind, "components": [name], "digest": assemble.digest(raw[name]),
+                    "reference": "registry.test/" + name + "@" + assemble.digest(raw[name])}
+                   for name, kind in (("chart", "helm-oci"), ("image", "oci"), ("nvkectl", "executable"))]
+        ref = "registry.test/release@" + assemble.digest(b"root")
+        release = {"subject": ref, "scope": "artifact-publication", "lane": "pipeline-attested",
+                   "schemaVersion": "nvkr.dev/release/v4", "artifacts": outputs}
+        args = SimpleNamespace(reference=ref, identity="publisher", issuer="issuer",
+                               cosign="/cosign", cosign_digest="hash", anonymous=False)
+        with patch("assemble.subprocess.check_output", side_effect=[json.dumps(release), chart, index]) as run:
+            charts, images = assemble.run_outputs(args)
+            command = run.call_args_list[0].args[0]
+            self.assertEqual(command[:3], ["nvkr", "release", "verify"])
+            self.assertIn("--cosign-digest", command)
+            self.assertEqual(charts, {chart_digest})
+            self.assertEqual(images, {outputs[1]["reference"]})
+        with patch("assemble.subprocess.check_output", side_effect=[json.dumps(release), b"other subject"]):
+            with self.assertRaisesRegex(ValueError, "subject mismatch"):
+                assemble.run_outputs(args)
+
+
+if __name__ == "__main__":
+    unittest.main()

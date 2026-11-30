@@ -250,8 +250,15 @@ func inspect(dir, role string, d Descriptor) (*Verified, error) {
 					return nil, fmt.Errorf("%s: external values references are unsupported", r.Name)
 				}
 				var obj map[string]any
-				if e := read(v, &obj); e != nil {
+				if e := decode(data, &obj); e != nil {
 					return nil, e
+				}
+				decoded, e := json.Marshal(obj)
+				if e != nil {
+					return nil, e
+				}
+				if bytes.Contains(decoded, []byte("ref+")) {
+					return nil, fmt.Errorf("%s: external values references are unsupported", r.Name)
 				}
 			}
 			for _, need := range r.Needs {

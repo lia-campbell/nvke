@@ -11,8 +11,13 @@ case "${SEED_PROVIDER:-provisioned}" in
   nico) seed=seed-nico ;;
   *) echo "SEED_PROVIDER must be provisioned or nico" >&2; exit 1 ;;
 esac
-config=$(mktemp)
-trap 'rm -f "$config"' EXIT
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+config=$stage/config.yaml
+catalog=$stage/catalog
+options=()
+if [[ ${NVKE_INSTALL_LAB_STORAGE:-0} == 1 ]]; then options+=(--lab-storage); fi
+python3 prepare-catalog.py "$catalog" "${options[@]}"
 python3 - "$inventory" "$config" <<'PYCONFIG'
 from pathlib import Path
 import sys, yaml
@@ -23,6 +28,6 @@ PYCONFIG
 for role in seed site; do
   recipe=$role
   if [[ $role == seed ]]; then recipe=$seed; fi
-  "${AICR:-aicr}" bundle --external-only --data catalog --config "$config" \
-    --recipe "catalog/overlays/$recipe.yaml" --deployer helmfile --output "$out/$role" "${@:2}"
+  "${AICR:-aicr}" bundle --external-only --data "$catalog" --config "$config" \
+    --recipe "$catalog/overlays/$recipe.yaml" --deployer helmfile --output "$out/$role" "${@:2}"
 done

@@ -1,1 +1,3 @@
 out/
+# Generated from pinned provider releases and the manifests shipped in this tree.
+catalog/components/*/resources-*.yaml

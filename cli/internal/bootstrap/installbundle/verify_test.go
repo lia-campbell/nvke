@@ -101,7 +101,7 @@ func TestChartRepeatedDependencies(t *testing.T) {
 		gz := gzip.NewWriter(&buf)
 		tw := tar.NewWriter(gz)
 		for _, data := range []string{"same bytes", tc.second} {
-			if err := tw.WriteHeader(&tar.Header{Name: "spire/charts/dep/Chart.yaml", Size: int64(len(data)), Mode: 0600}); err != nil {
+			if err := tw.WriteHeader(&tar.Header{Name: "spire/charts/dep/Chart.yaml", Size: int64(len(data)), Mode: 0o600}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := tw.Write([]byte(data)); err != nil {
@@ -114,8 +114,8 @@ func TestChartRepeatedDependencies(t *testing.T) {
 		if err := gz.Close(); err != nil {
 			t.Fatal(err)
 		}
-		max := int64(maxBundleSize)
-		if err := checkChart(buf.Bytes(), &max, 0); (err == nil) != tc.valid {
+		remaining := int64(maxBundleSize)
+		if err := checkChart(buf.Bytes(), &remaining, 0); (err == nil) != tc.valid {
 			t.Fatalf("second member %q: %v", tc.second, err)
 		}
 	}
