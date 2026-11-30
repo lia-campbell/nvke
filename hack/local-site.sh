@@ -79,7 +79,15 @@ CNI_BUNDLE_DIR="${CNI_BUNDLE_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/nvke-local-s
 
 log() { printf '[local-site] %s\n' "$*" >&2; }
 die() { printf 'local-site: %s\n' "$*" >&2; exit 1; }
-mk() { make -C "${REPO}" --no-print-directory "$@"; }
+mk() {
+  if [[ -n "${NVKE_POC_NODES:-}" && "$1" == -C && "$2" == cli ]]; then
+    case "$3" in
+      nodes-up) (cd "${REPO}/cli" && "${NVKE_POC_NODES}" up); return ;;
+      nodes-hosts) (cd "${REPO}/cli" && "${NVKE_POC_NODES}" hosts); return ;;
+    esac
+  fi
+  make -C "${REPO}" --no-print-directory "$@"
+}
 
 # containerd_env points nerdctl at the standalone containerd when the shell
 # does not already, so status and down see the node setup started.
@@ -172,7 +180,7 @@ node_up() {
     nerdctl exec "${NODE}" dpkg-query -W "${CNI_CHARTS_PACKAGE}" >/dev/null 2>&1 ||
       die "the running node ${NODE} has no ${CNI_CHARTS_PACKAGE}, so the bootstrap would stop at InstallCNI; run make local-site-down, remove its images (${rmi}) and run setup again to rebuild them with the packages"
   else
-    cni_packages
+    if ! image_has_cni nerdctl; then cni_packages; fi
     if nerdctl image inspect "${NODE_IMAGE}" >/dev/null 2>&1 && ! image_has_cni nerdctl; then
       die "${NODE_IMAGE} has no ${CNI_CHARTS_PACKAGE}, so the bootstrap would stop at InstallCNI; remove it and the node image built from it (${rmi}) and run setup again to rebuild them with the packages"
     fi
@@ -459,7 +467,7 @@ nico_sim_up() {
     # until down, so a rebuilt binary is picked up by the next setup after
     # a down.
     log "building nico-sim (make -C controller/nico-sim build)"
-    CGO_ENABLED=1 mk -C controller/nico-sim build >/dev/null
+    if [[ -z "${NVKE_POC_SIM_BINARY:-}" ]]; then CGO_ENABLED=1 mk -C controller/nico-sim build >/dev/null; fi
     # nico-sim binds its port last, after its database, seed and Docker
     # checks, so an answer on the port while it starts can be another
     # process's; refuse a port that is already taken.
@@ -474,7 +482,7 @@ nico_sim_up() {
       # nothing here reads a console.
       export NICO_SIM_LOG_FORMAT=text NICO_VMS_VM_BACKEND=mock NICO_VMS_BGP_ENABLED=false NICO_VMS_CONSOLE_SSH_PORT=-1
       export NICO_CONTAINERS_ENABLED=true NICO_CONTAINERS_REQUIRE_HEALTHY=true NICO_CONTAINERS_NODE_NETWORK="${TENANT_NETWORK}" NICO_CONTAINERS_NODE_IMAGE="${NODE_IMAGE}"
-      nohup ./bin/nico-sim >"${WORKSPACE}/.nico-sim.log" 2>&1 &
+      nohup "${NVKE_POC_SIM_BINARY:-./bin/nico-sim}" >"${WORKSPACE}/.nico-sim.log" 2>&1 &
       echo $! >"${pid_file}"
     )
   fi
@@ -488,11 +496,18 @@ nico_sim_up() {
 
 setup() {
   check_host
-  build_images
-  node_up
-  stage_images
+  if [[ "${1:-}" == defer-simulator ]]; then
+    # The manifest path gets workload images from its registry.
+    node_up
+  else
+    build_images
+    node_up
+    stage_images
+  fi
   write_inputs
-  nico_sim_up
+  if [[ "${1:-}" != defer-simulator ]]; then
+    nico_sim_up
+  fi
   # The site's Kubernetes version is the node's: the node image ships one
   # kubelet, and a control plane newer than it leaves features the stack
   # relies on, such as image volumes, off on the node.
@@ -617,6 +632,8 @@ down() {
 
 case "${1:-}" in
   setup) setup ;;
+  setup-before-simulator) setup defer-simulator ;;
+  start-simulator) containerd_env; is_workspace || die "prepare the lab first"; nico_sim_up ;;
   status) status ;;
   down) down ;;
   *) usage ;;

@@ -56,8 +56,11 @@ func newBootstrapCmd() *cobra.Command {
 
 // bootstrapSiteOptions holds the flag values for "bootstrap site".
 type bootstrapSiteOptions struct {
-	siteSpec string
-	dryRun   bool
+	installManifest  string
+	resumeSiteBundle bool
+	bundleKey        string
+	siteSpec         string
+	dryRun           bool
 	// controllerImage and provisionedProviderImage are the --nvke-controller-image and
 	// --provisioned-provider-image flags. A flag wins over its variable.
 	controllerImage          string
@@ -204,6 +207,9 @@ site spec file format.`,
 		},
 	}
 
+	cmd.Flags().BoolVar(&opts.resumeSiteBundle, "resume-site-bundle", false, "POC: retry the signed site bundle against this site’s saved kubeconfig")
+	cmd.Flags().StringVar(&opts.installManifest, "install-manifest", "", "POC: signed bundle manifest for the Colima lab")
+	cmd.Flags().StringVar(&opts.bundleKey, "bundle-key", "", "Operator trusted cosign public key")
 	cmd.Flags().StringVarP(&opts.siteSpec, "sitespec", "f", "",
 		"Path to the site spec YAML file (required)")
 	_ = cmd.MarkFlagRequired("sitespec")
@@ -345,9 +351,34 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		return err
 	}
 
+	if opts.resumeSiteBundle && opts.installManifest == "" {
+		return errors.New("--resume-site-bundle requires --install-manifest")
+	}
+	stage := ""
+	if opts.installManifest != "" {
+		if inv.IsNico() || opts.bundleKey == "" || opts.release != "" || opts.controllerImage != "" || opts.provisionedProviderImage != "" {
+			return errors.New("manifest POC requires provisioned site nodes, a bundle key, and no legacy release or image flags")
+		}
+		stage, err = os.MkdirTemp("", "nvke-verified-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(stage)
+		if err := runManifestPOC(ctx, "verify", stage, opts.installManifest, opts.bundleKey); err != nil {
+			return fmt.Errorf("install manifest preflight: %w", err)
+		}
+	}
 	if opts.dryRun {
 		fmt.Fprintln(out, "\nDry run: site spec is valid. No workflow dispatched.")
 		return nil
+	}
+
+	if opts.resumeSiteBundle {
+		kube := siteKubeconfigPath(inv.ClusterName, opts)
+		if _, err := os.Stat(kube); err != nil {
+			return err
+		}
+		return runManifestPOC(ctx, "install", stage, "site", kube, opts.siteSpec, inv.EffectiveTrustDomain(bootstrapengine.DefaultConfig().ClusterName))
 	}
 
 	// Before anything is stood up: the whole command runs on
@@ -431,8 +462,13 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 	}
 	// The two images this repository builds are side-loaded, not pulled. A
 	// build that was never made fails here, before the cluster exists.
-	if err := requireLocalImages(ctx, engine, nvkeImages(cweCfg)...); err != nil {
-		return err
+	if stage == "" {
+		if err := requireLocalImages(ctx, engine, nvkeImages(cweCfg)...); err != nil {
+			return err
+		}
+	} else {
+		const registryHosts = "/etc/containerd/certs.d"
+		cfg.ExtraMounts = append(cfg.ExtraMounts, bootstrapengine.Mount{HostPath: registryHosts, ContainerPath: registryHosts, ReadOnly: true})
 	}
 
 	ctx = phases.enter(phaseBootstrapCluster, nil)
@@ -516,7 +552,17 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 	// cluster and wait for the controller to report healthy on /readyz before going any
 	// further — there is nothing to dispatch a workflow to otherwise.
 	ctx = phases.enter(phaseEngineDeploy, nil)
-	if err := deployAndWaitForCWE(ctx, engine, cluster, cweCfg, opts.cweRunner, logger); err != nil {
+	if stage != "" {
+		if err := runManifestPOC(ctx, "install", stage, "seed", cluster.KubeconfigPath, opts.siteSpec, inv.EffectiveTrustDomain(cfg.ClusterName)); err != nil {
+			return fmt.Errorf("seed bundle: %w", err)
+		}
+		if err := controllerdeploy.New(opts.cweRunner, logger).WaitReady(ctx, cluster.KubeconfigPath, cweCfg.ReadyTimeout); err != nil {
+			return err
+		}
+		if err := waitForCWEHostEndpoint(ctx, fmt.Sprintf("http://127.0.0.1:%d", cweCfg.CWEPort), cweCfg.ReadyTimeout); err != nil {
+			return fmt.Errorf("waiting for the published seed controller API: %w", err)
+		}
+	} else if err := deployAndWaitForCWE(ctx, engine, cluster, cweCfg, opts.cweRunner, logger); err != nil {
 		return err
 	}
 
@@ -566,6 +612,15 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		return err
 	}
 
+	if stage != "" {
+		if _, err := os.Stat(filepath.Join(stage, "site")); err == nil {
+			if err := runManifestPOC(ctx, "install", stage, "site", kubeconfigPath, opts.siteSpec, inv.EffectiveTrustDomain(cfg.ClusterName)); err != nil {
+				return fmt.Errorf("site exists, kubeconfig %s; site bundle: %w", kubeconfigPath, err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	// Nico mode does not list the allocated nodes here; kubectl get nodes shows them.
 	fmt.Fprintf(out, "\nCluster %q is ready. Talk to it with:\n  kubectl --kubeconfig %s get nodes\n",
 		inv.ClusterName, kubeconfigPath)

@@ -1,0 +1,75 @@
+apiVersion: aicr.run/v1beta1
+kind: RecipeMetadata
+metadata:
+  name: site
+spec:
+  base: base
+  criteria:
+    intent: site
+  componentRefs:
+    - name: lab-storage
+      type: Helm
+      manifestFiles: [components/lab-storage/resources.yaml]
+    - name: cert-manager
+      type: Helm
+      manifestFiles:
+        - components/cert-manager/resources-1.yaml
+        - components/cert-manager/resources-2.yaml
+    - name: capi-core
+      type: Helm
+      manifestFiles:
+        - components/capi-core/resources-1.yaml
+        - components/capi-core/resources-2.yaml
+      dependencyRefs: [cert-manager]
+    - name: capi-bootstrap
+      type: Helm
+      manifestFiles:
+        - components/capi-bootstrap/resources-1.yaml
+      dependencyRefs: [capi-core]
+    - name: capi-control-plane
+      type: Helm
+      manifestFiles:
+        - components/capi-control-plane/resources-1.yaml
+      dependencyRefs: [capi-bootstrap]
+    - name: capnico
+      type: Helm
+      manifestFiles:
+        - components/capnico/resources-1.yaml
+      dependencyRefs: [capi-control-plane]
+    - name: postgres
+      type: Helm
+      valuesFile: components/postgres/values.yaml
+
+    # The schema jobs create the Temporal databases in PostgreSQL.
+    - name: temporal
+      type: Helm
+      valuesFile: components/temporal/values.yaml
+      dependencyRefs:
+        - postgres
+
+    # A chart cannot depend on its own CRDs, so they are a separate release.
+    - name: spire-crds
+      type: Helm
+
+    - name: spire
+      type: Helm
+      valuesFile: components/spire/values.yaml
+      manifestFiles:
+        - components/spire/site-nodeport.yaml
+      dependencyRefs:
+        - spire-crds
+
+    # The manifest publishes the controller API on a NodePort.
+    - name: nvke-controller
+      type: Helm
+      valuesFile: components/nvke-controller/values.yaml
+      overrides:
+        supportedInfraProviders: nico
+        controllers:
+          nico:
+            enabled: true
+      dependencyRefs:
+        - postgres
+        - temporal
+        - capnico
+        - spire
