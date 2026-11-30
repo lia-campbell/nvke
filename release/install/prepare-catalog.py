@@ -34,6 +34,8 @@ def main():
     refs = {r["name"]: r for r in recipe["spec"]["componentRefs"]}
     controller = yaml.safe_load((components / "nvke-controller/values.yaml").read_bytes())
     merge(controller, yaml.safe_load((repo / "deploy/nico/controller/overlay.yaml").read_bytes()))
+    # Preserve the site recipe’s provider selection over the shared controller defaults.
+    merge(controller, refs["nvke-controller"].get("overrides", {}))
     controller["secrets"].update(createDbSecret=False, dbSecretName="nvke-database",
                                  dbSecretKey="database-connection-string",
                                  dgxcTenantCredSecretName="dgxc-tenant-credentials")

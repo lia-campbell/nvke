@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -117,6 +118,26 @@ func TestChartRepeatedDependencies(t *testing.T) {
 		remaining := int64(maxBundleSize)
 		if err := checkChart(buf.Bytes(), &remaining, 0); (err == nil) != tc.valid {
 			t.Fatalf("second member %q: %v", tc.second, err)
+		}
+	}
+}
+
+func TestNICoControllerConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		config string
+		valid  bool
+	}{
+		{"nicoControllersEnabled: true\nsupportedInfraProviders: [nico]", true},
+		{"nicoControllersEnabled: false\nsupportedInfraProviders: [nico, infra]", false},
+		{"nicoControllersEnabled: true\nsupportedInfraProviders: [infra]", false},
+		{"", false},
+	} {
+		data, err := json.Marshal(map[string]string{"config.yaml": tc.config})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = checkNICoConfig(data); (err == nil) != tc.valid {
+			t.Fatalf("config %q: %v", tc.config, err)
 		}
 	}
 }

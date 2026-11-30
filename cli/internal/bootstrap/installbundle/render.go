@@ -4,12 +4,14 @@ package installbundle
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 	syaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -81,10 +83,14 @@ func (b *Verified) renderRelease(ctx context.Context, r release, i Inputs) error
 	}
 	expected := requiredResources[r.Name]
 	found := false
+	_, usesNICo := b.descriptor.Components["capnico"]
+	needsNICoConfig := r.Name == "nvke-controller" && usesNICo
+	var nicoConfigFound bool
 	dec := syaml.NewYAMLOrJSONDecoder(pipe, 4096)
 	for {
 		var obj struct {
 			Kind     string
+			Data     json.RawMessage
 			Metadata struct {
 				Name        string
 				Annotations map[string]string
@@ -103,6 +109,12 @@ func (b *Verified) renderRelease(ctx context.Context, r release, i Inputs) error
 			e = fmt.Errorf("unsupported Helm hook %q", hook)
 			break
 		}
+		if needsNICoConfig && obj.Kind == "ConfigMap" && obj.Metadata.Name == "nvke-controller-config" {
+			if e = checkNICoConfig(obj.Data); e != nil {
+				break
+			}
+			nicoConfigFound = true
+		}
 		if obj.Kind+"/"+obj.Metadata.Name == expected {
 			found = true
 		}
@@ -117,8 +129,30 @@ func (b *Verified) renderRelease(ctx context.Context, r release, i Inputs) error
 	if wait != nil {
 		return wait
 	}
+	if needsNICoConfig && !nicoConfigFound {
+		return errors.New("missing rendered NVKE controller configuration for CAPNICo")
+	}
 	if expected != "" && !found {
 		return fmt.Errorf("chart does not render required %s", expected)
+	}
+	return nil
+}
+
+// CAPNICo can allocate machines without the NVKE controllers that admit their TPM keys.
+func checkNICoConfig(data json.RawMessage) error {
+	var files map[string]string
+	if err := json.Unmarshal(data, &files); err != nil {
+		return err
+	}
+	var config struct {
+		Enabled   bool     `yaml:"nicoControllersEnabled"`
+		Providers []string `yaml:"supportedInfraProviders"`
+	}
+	if err := yaml.Unmarshal([]byte(files["config.yaml"]), &config); err != nil {
+		return err
+	}
+	if !config.Enabled || !slices.Contains(config.Providers, "nico") {
+		return errors.New("CAPNICo requires nicoControllersEnabled and the nico provider in nvke-controller-config")
 	}
 	return nil
 }
