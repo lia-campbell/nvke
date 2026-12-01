@@ -4,6 +4,8 @@ Install Python 3 with PyYAML and jsonschema on the producer.
 
 The catalog in this directory lets NVKE exercise the NVKR producer contract. A release carries an operator-facing manifest plus independently signed OCI artifacts for the seed and site. The bootstrap command and secret inputs are documented in the [operator guide](../../cli/docs/install-manifest.md).
 
+The CLI owns the versioned schemas used by release tooling and site authors. [NVKEInstallManifest](../../cli/schemas/v1alpha1/install-manifest.schema.yaml) · [NVKESite](../../cli/schemas/v1alpha1/site.schema.yaml)
+
 ## Release inputs
 
 1. Run `release/install/prepare-providers.sh` in a checkout with `clusterctl`, curl, Python and GNU Make. It uses the repository's CAPI and cert-manager versions and the in-tree CAPNICo and provisioned-provider manifests. The script splits oversized inputs at Kubernetes document boundaries for AICR. It can be rerun after changing a provider pin.
@@ -127,6 +129,8 @@ export SEED_ONLY_REF="$(cat "$PUBLISHED_DIR/seed-only.ref")"
 The published file has `siteNodeProvider: provisioned`, a required `seed` descriptor and an optional `managementPlane` descriptor. Each descriptor points to a signed OCI subject. `$OUT/published/seed-only.yaml` is the external-installer variant. The disposable key, HTTP registry and offline signing options are scoped to this lab.
 
 ### 6. Fill in the site and bootstrap it
+
+The completed site file from the Colima run contains the lab node's public TPM thumbprint, the signed manifest reference and the operator's `250m` CPU request. Generate a fresh file for your node and release. [Colima site file](testdata/colima-site.yaml) · [Matching published install manifest](testdata/published-install-manifest.yaml)
 
 ```bash
 "$INSTALL_TOOLS/colima/verify-preflight.sh"

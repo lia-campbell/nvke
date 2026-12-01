@@ -15,6 +15,9 @@ import yaml
 from jsonschema import Draft202012Validator
 
 
+SCHEMA_DIR = pathlib.Path(__file__).resolve().parents[2] / "cli/schemas/v1alpha1"
+
+
 def digest(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
@@ -148,7 +151,7 @@ def main():
                 "metadata": {"name": args.name}, "siteNodeProvider": args.provider}
     for role, field in (("seed", "seed"), ("site", "managementPlane")):
         manifest[field] = assemble(getattr(args, role).resolve(), role, args.output, charts, images)
-    schema = yaml.safe_load(pathlib.Path(__file__).with_name("manifest.schema.yaml").read_bytes())
+    schema = yaml.safe_load((SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes())
     Draft202012Validator(schema).validate(manifest)
     (args.output / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 

@@ -1,0 +1,150 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: NVKE Site v1alpha1
+description: Operator-owned configuration for nvkectl bootstrap site.
+type: object
+additionalProperties: false
+required: [apiVersion, kind, metadata, spec]
+properties:
+  apiVersion: {const: nvke.nvidia.com/v1alpha1}
+  kind: {const: NVKESite}
+  metadata:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: {$ref: '#/$defs/dnsLabel'}
+  spec:
+    type: object
+    additionalProperties: false
+    required: [cluster, install]
+    properties:
+      cluster: {$ref: '#/$defs/cluster'}
+      infra: {$ref: '#/$defs/infra'}
+      spire:
+        type: object
+        additionalProperties: false
+        properties:
+          trustDomain: {type: string}
+          upstreamCA: {type: boolean}
+          externalAddress: {type: string}
+      install:
+        type: object
+        additionalProperties: false
+        required: [manifestRef]
+        properties:
+          manifestRef:
+            type: string
+            description: OCI repository and SHA-256 subject digest of the signed NVKEInstallManifest.
+            pattern: '^oci://[^/@\s]+/[^@:\s]+@sha256:[0-9a-f]{64}$'
+          settings:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [name, value]
+              properties:
+                name: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,62}$'}
+                value:
+                  description: Generation uses null for an open input. Before bootstrap supply a scalar of the type declared by the selected release.
+                  type: [string, boolean, number, 'null']
+$defs:
+  dnsLabel: {type: string, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
+  cluster:
+    type: object
+    additionalProperties: false
+    description: The CLI applies site defaults and environment bindings before checking the effective cluster configuration.
+    properties:
+      nodes:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, ip]
+          properties:
+            name: {$ref: '#/$defs/dnsLabel'}
+            ip: {type: string, anyOf: [{format: ipv4}, {format: ipv6}]}
+            tpmEkThumbprint: {type: string, pattern: '^([0-9a-f]{64})?$'}
+      k8sVersion: {type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'}
+      cniName: {enum: [ovn-kubernetes, '']}
+      cniVersion: {type: string}
+      controlPlaneVIP: {type: string}
+      podCidr: {type: string}
+      serviceCidr: {type: string}
+      nodeAgentPort:
+        oneOf:
+          - {type: string, pattern: '^[0-9]*$'}
+          - {type: integer, minimum: 1, maximum: 65535}
+      etcdEncryption: {type: boolean}
+      kubeletConfig:
+        type: object
+        additionalProperties: false
+        properties:
+          systemReservedMemory: {type: string}
+      oidcProviders:
+        type: array
+        maxItems: 5
+        items: {$ref: '#/$defs/oidcProvider'}
+  oidcProvider:
+    type: object
+    additionalProperties: false
+    required: [name, issuerURL, audiences, usernameClaim, usernamePrefix, caBundle]
+    properties:
+      name: {type: string, minLength: 1}
+      issuerURL: {type: string, pattern: '^https://'}
+      audiences: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+      usernameClaim: {type: string, minLength: 1}
+      usernamePrefix: {type: string}
+      groupsClaim: {type: string}
+      groupsPrefix: {type: string}
+      requiredClaims: {type: object, additionalProperties: {type: string}}
+      caBundle: {type: string, minLength: 1}
+      discoveryURL: {type: string}
+  infra:
+    type: object
+    additionalProperties: false
+    properties:
+      provider: {enum: [provisioned, nico]}
+      nico:
+        type: object
+        additionalProperties: false
+        required: [orgID, remote, controlPlane, releases]
+        properties:
+          orgID: {type: string, minLength: 1}
+          releases: {type: string, minLength: 1}
+          remote:
+            type: object
+            additionalProperties: false
+            required: [endpoint, siteID, vpcID]
+            properties:
+              endpoint: {type: string, pattern: '^https?://'}
+              siteID: {type: string, format: uuid}
+              vpcID: {type: string, format: uuid}
+              apiName: {type: string}
+          controlPlane:
+            type: object
+            additionalProperties: false
+            required: [count, instanceTypePreference, release, sshKeyGroupIDs]
+            properties:
+              count: {type: integer, minimum: 1, not: {multipleOf: 2}}
+              instanceTypePreference: {$ref: '#/$defs/nonemptyIDs'}
+              vpcPrefixIDs: {$ref: '#/$defs/ids'}
+              subnetIDs: {$ref: '#/$defs/ids'}
+              release: {type: string, minLength: 1}
+              configProfile: {type: string}
+              sshKeyGroupIDs: {$ref: '#/$defs/nonemptyIDs'}
+            oneOf:
+              - required: [vpcPrefixIDs]
+                properties: {vpcPrefixIDs: {minItems: 1}, subnetIDs: {maxItems: 0}}
+              - required: [subnetIDs]
+                properties: {subnetIDs: {minItems: 1}, vpcPrefixIDs: {maxItems: 0}}
+    if: {required: [provider], properties: {provider: {const: nico}}}
+    then: {required: [nico]}
+    else:
+      if: {required: [provider], properties: {provider: {const: provisioned}}}
+      then: {not: {required: [nico]}}
+  ids: {type: array, items: {type: string, format: uuid}}
+  nonemptyIDs:
+    $ref: '#/$defs/ids'
+    minItems: 1

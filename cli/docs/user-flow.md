@@ -1,6 +1,6 @@
 # Bootstrap a site and create a tenant cluster
 
-Use one `NVKESite` file with `nvkectl bootstrap site`. It describes the machines, network, cluster identity and site-specific install values. Its `spec.install.manifestRef` pins the release’s **NVKEInstallManifest**, which selects the signed software for the seed and optional management plane. For an example with both roles and their complete Helm chart inventories, see the [published install manifest](../../release/install/testdata/published-install-manifest.yaml).
+Use one `NVKESite` file with `nvkectl bootstrap site`. It describes the machines, network, cluster identity and site-specific install values. Its `spec.install.manifestRef` pins the release’s **NVKEInstallManifest**, which selects the signed software for the seed and optional management plane. The Colima run shows both sides of this contract. The release declares the chart inventory and an open CPU request. The site pins that release and supplies `250m`. [Published install manifest](../../release/install/testdata/published-install-manifest.yaml) · [Completed NVKESite](../../release/install/testdata/colima-site.yaml)
 
 ### 1. Obtain the release and its signing key
 

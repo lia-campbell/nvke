@@ -1,0 +1,54 @@
+apiVersion: nvke.nvidia.com/v1alpha1
+kind: NVKESite
+metadata:
+  name: local-site
+spec:
+  cluster:
+    # Pre-provisioned control-plane nodes. The site spec does not select which
+    # node runs kubeadm init.
+    # tpmEkThumbprint is optional: the SHA-256 of the node's TPM endorsement key,
+    # read from the host before the bootstrap (spire-tpm-plugin's
+    # get_tpm_pubhash). Every thumbprint listed here is allowlisted on the SPIRE
+    # server nvkectl deploys, and nothing else is — a node without one cannot
+    # attest, and a file with none deploys no TPM attestor at all. It is a public
+    # key hash, not a secret.
+    nodes:
+      - name: "node1"
+        ip: "172.26.0.10"
+        tpmEkThumbprint: "5640663b6c52e8dd36e191631f5769dc3fba7fde4f5433d23c1f8dd385fe6659"
+    # Kubernetes version to install — plain semantic version, no leading "v".
+    k8sVersion: "1.34.8"
+    # CNI plugin. New management clusters use "ovn-kubernetes".
+    cniName: "ovn-kubernetes"
+    # Optional CNI plugin version. Empty uses the node-agent's built-in default.
+    # The value must be an OVN-Kubernetes version.
+    # cniVersion: ""
+
+    # Pod network CIDR. Multiple CIDRs may be given as a comma-separated string.
+    podCidr: "10.244.0.0/16"
+    # Service network CIDR.
+    serviceCidr: "10.96.0.0/12"
+    # Encryption at rest for the Kubernetes API's etcd data. On by default. It can
+    # only be chosen at bootstrap: a cluster built with it off cannot be encrypted
+    # afterwards. Set to false to opt out.
+    # etcdEncryption: true
+
+    # IPv4 API endpoint advertised by kube-vip. Required when nodes contains more
+    # than one entry. It needs BGP routing to the nodes and must not overlap
+    # podCidr or serviceCidr. It may equal a declared node IP. A single-node
+    # cluster may leave it empty and use that node's IP as its fixed endpoint.
+    # controlPlaneVIP: "10.0.0.100"
+
+    # Optional: gRPC port nvke-agent listens on. Defaults to "15005".
+    # nodeAgentPort: "15005"
+
+    # Optional kubelet reservations applied before kubeadm init/join.
+    kubeletConfig:
+      systemReservedMemory: "512Mi"
+  spire:
+    upstreamCA: true
+  install:
+    manifestRef: oci://172.26.0.1:5123/nvke/site-contract/install-manifest@sha256:1316f945961968343f423dc2c804b1d89e8a4f9d8b36f21a1acf1463d8423701
+    settings:
+      - name: controllerCPURequest
+        value: "250m"

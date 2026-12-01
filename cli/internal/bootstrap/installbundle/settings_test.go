@@ -22,11 +22,17 @@ func TestInstallSettingReachesChart(t *testing.T) {
 	if err := m.ResolveSettings(nil); err == nil {
 		t.Fatal("unfilled release accepted")
 	}
-	settings[0].Value = "250m"
-	if err := m.ResolveSettings(settings); err != nil {
+	site, err := sitespec.LoadDescription("../../../../release/install/testdata/colima-site.yaml")
+	if err != nil {
 		t.Fatal(err)
 	}
-	inputs := Inputs{Site: &sitespec.SiteSpec{ClusterName: "lab"}}
+	if site.Install == nil {
+		t.Fatal("Colima NVKESite has no install configuration")
+	}
+	if err := m.ResolveSettings(site.Install.Settings); err != nil {
+		t.Fatal(err)
+	}
+	inputs := Inputs{Site: site}
 	for _, role := range []struct {
 		name string
 		desc Descriptor

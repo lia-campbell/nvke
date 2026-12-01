@@ -20,7 +20,7 @@ import assemble
 class ManifestTests(unittest.TestCase):
     def test_published_roles(self):
         root = pathlib.Path(__file__).parent
-        schema = yaml.safe_load((root / "manifest.schema.yaml").read_bytes())
+        schema = yaml.safe_load((assemble.SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes())
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
         published = (root / "testdata/published-install-manifest.yaml").read_bytes()
@@ -46,7 +46,7 @@ class ManifestTests(unittest.TestCase):
     def test_manifest_literal_contract(self):
         root = pathlib.Path(__file__).parent
         manifest = yaml.safe_load((root / "testdata/published-install-manifest.yaml").read_bytes())
-        schema = Draft202012Validator(yaml.safe_load((root / "manifest.schema.yaml").read_bytes()))
+        schema = Draft202012Validator(yaml.safe_load((assemble.SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes()))
         binding, = [item for item in manifest["managementPlane"]["installTimeSettings"]
                     if item["from"] == "constant"]
         self.assertNotIn("value", binding)
@@ -58,6 +58,44 @@ class ManifestTests(unittest.TestCase):
         binding["value"] = "250m"
         binding["to"]["path"] = "image.repository"
         self.assertFalse(schema.is_valid(manifest))
+
+    def test_site_schema(self):
+        root = pathlib.Path(__file__).parent
+        schema = yaml.safe_load((assemble.SCHEMA_DIR / "site.schema.yaml").read_bytes())
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+        site = yaml.safe_load((root / "testdata/colima-site.yaml").read_bytes())
+        validator.validate(site)
+
+        # Generation and bootstrap use the same shape. The release resolves the open input.
+        site["spec"]["install"]["settings"][0]["value"] = None
+        validator.validate(site)
+        # The CLI embeds the controller API's create type and adds its own count.
+        api = yaml.safe_load((root.parents[1] / "controller/api/openapi.yaml").read_bytes())
+        provider_fields = api["components"]["schemas"]["NicoControlPlaneProviderCreate"]["properties"]
+        nico_schema = schema["$defs"]["infra"]["properties"]["nico"]
+        self.assertEqual(set(nico_schema["properties"]["controlPlane"]["properties"]), set(provider_fields) | {"count"})
+
+        nico = yaml.safe_load((root.parents[1] / "cli/examples/sitespec-nico.yaml").read_bytes())
+        site["metadata"]["name"] = nico.pop("clusterName")
+        site["spec"].update(nico)
+        validator.validate(site)
+
+        for path, value in [
+            (("kind",), "NVKEInstallManifest"),
+            (("spec", "clusterName"), "duplicate-name"),
+            (("spec", "install", "manifestRef"), "oci://example.test/release:latest"),
+            (("spec", "install", "settings", 0, "value"), {"cpu": "250m"}),
+            (("spec", "cluster", "kubeletConfig", "reservedMemory"), "512Mi"),
+            (("spec", "infra", "nico", "remote", "password"), "example"),
+        ]:
+            with self.subTest(path=path):
+                invalid = copy.deepcopy(site)
+                parent = invalid
+                for key in path[:-1]:
+                    parent = parent[key]
+                parent[path[-1]] = value
+                self.assertFalse(validator.is_valid(invalid))
 
     def test_prepare_preserves_aicr_vendored_chart_and_settings(self):
         with tempfile.TemporaryDirectory() as work:
