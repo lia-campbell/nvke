@@ -1,10 +1,10 @@
 # Bootstrap a site and create a tenant cluster
 
-Use two files with `nvkectl bootstrap site`. The **site spec** describes the machines, network and cluster identity. The **NVKE Install Manifest** selects the signed software to run on the temporary seed and, optionally, on the resulting management cluster. For an example with both roles and their complete Helm chart inventories, see the [published install manifest](../../release/install/testdata/published-install-manifest.yaml).
+Use one `NVKESite` file with `nvkectl bootstrap site`. It describes the machines, network, cluster identity and site-specific install values. Its `spec.install.manifestRef` pins the release’s **NVKEInstallManifest**, which selects the signed software for the seed and optional management plane. For an example with both roles and their complete Helm chart inventories, see the [published install manifest](../../release/install/testdata/published-install-manifest.yaml).
 
 ### 1. Obtain the release and its signing key
 
-Use the release’s `nvkectl` binary and save its install manifest as `install-manifest.yaml`. For an NVKR publication, verify the Run against your release policy and obtain the manifest from its verified outputs. Obtain the trusted bundle publisher’s public key independently and save it as `publisher.pub`. The Colima producer in this branch can also publish a manifest and signed bundles. [Release verification](../../docs/operate/build-node-images.md) · [Local producer](../../release/install/README.md)
+Use the release’s `nvkectl` binary and export the published `oci://…@sha256:…` subject as `INSTALL_MANIFEST_REF`. For an NVKR publication, verify the Run against your release policy and obtain the manifest from its verified outputs. Obtain the trusted bundle publisher’s public key independently and save it as `publisher.pub`. The Colima producer in this branch can also publish a manifest and signed bundles. [Release verification](../../docs/operate/build-node-images.md) · [Local producer](../../release/install/README.md)
 
 | Manifest field | What bootstrap does with it |
 |---|---|
@@ -19,8 +19,14 @@ For pre-provisioned hosts, put the node names, addresses and applicable TPM endo
 ```bash
 nvkectl generate sitespec my-tier0-site --nodes hosts.csv \
   --set "cluster.k8sVersion=$KUBERNETES_VERSION" \
-  --set "cluster.controlPlaneVIP=$SITE_VIP" > sitespec.yaml
-nvkectl validate sitespec -f sitespec.yaml
+  --set "cluster.controlPlaneVIP=$SITE_VIP" \
+  --install-manifest "$INSTALL_MANIFEST_REF" --bundle-key publisher.pub > site.yaml
+```
+
+Edit each `value: null` in `spec.install.settings`. In the sample release, `controllerCPURequest` accepts a positive Kubernetes quantity such as `"250m"`. Then validate the completed file.
+
+```bash
+nvkectl validate sitespec -f site.yaml --bundle-key publisher.pub
 ```
 
 For a single control-plane node you can omit the VIP. For a NICo-provisioned site, start from the [NICo site spec](../examples/sitespec-nico.yaml). The [site spec guide](sitespec.md) covers network settings, node attestation and upstream SPIRE CA inputs.
@@ -30,8 +36,7 @@ For a single control-plane node you can omit the VIP. For a NICo-provisioned sit
 Install the bootstrap tools on the operator host, including nerdctl, containerd, kind, kubectl, Helm, Helmfile and cosign. Give the host access to the bundle registry and give the cluster nodes pull access to the workload images. For a manifest with `managementPlane`, supply `NVKECTL_NICO_ENDPOINT`, `NVKECTL_NICO_ORG_ID`, `NVKECTL_NICO_TOKEN`, `NVKECTL_NODE_USER` and `NVKECTL_NODE_PASSWORD` through your credential environment. [Install inputs and trust policy](install-manifest.md)
 
 ```bash
-nvkectl bootstrap site -f sitespec.yaml \
-  --install-manifest install-manifest.yaml --bundle-key publisher.pub --dry-run
+nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub --dry-run
 ```
 
 The dry run verifies every named bundle’s signature and digest, checks each chart against the manifest inventory and renders the required workloads with this site's settings. An invalid management-plane bundle stops bootstrap before it creates kind.
@@ -39,8 +44,7 @@ The dry run verifies every named bundle’s signature and digest, checks each ch
 ### 4. Bootstrap the site and install the management plane
 
 ```bash
-nvkectl bootstrap site -f sitespec.yaml \
-  --install-manifest install-manifest.yaml --bundle-key publisher.pub
+nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub
 kubectl --kubeconfig my-tier0-site.kubeconfig get nodes
 ```
 
@@ -51,8 +55,7 @@ Bootstrap installs the seed bundle on kind, provisions the site and writes its k
 After a site installation failure, use the original inputs and saved kubeconfig to retry on the existing site.
 
 ```bash
-nvkectl bootstrap site -f sitespec.yaml \
-  --install-manifest install-manifest.yaml --bundle-key publisher.pub --resume-site-bundle
+nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub --resume-site-bundle
 ```
 
 With a seed-only manifest, a ready Kubernetes site and the protected handoff are the completion point. The operator installs the management software using the separately supplied site artifact and its instructions before connecting the CLI. In either flow, expose the controller API to your operator network according to your site's access policy.

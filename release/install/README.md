@@ -21,7 +21,7 @@ NVKE_INSTALL_REGISTRY="$registry/nvke" NVKE_INSTALL_TAG="$RELEASE_NAME" COSIGN_K
   release/install/publish.sh "$archives" "$published"
 ```
 
-The output directory contains a full and a seed-only manifest. Descriptors use the signed OCI subject digest. Each component entry uses the SHA-256 of its individual chart archive. The hosted NVKR publisher still owns attaching the artifacts and manifests to its Run.
+The publisher signs full and seed-only manifests as separate OCI artifacts. Give operators the digest-pinned reference from `install-manifest.ref` or `seed-only.ref` and distribute the trusted public key independently. The adjacent YAML files contain the exact published manifest payloads. Descriptors use the signed OCI subject digest. Each component entry uses the SHA-256 of its individual chart archive. The hosted NVKR publisher still owns attaching the artifacts and manifests to its Run.
 
 ## Run the POC locally on Colima
 
@@ -67,7 +67,7 @@ nerdctl info >/dev/null
 make -C cli build
 export NVKECTL="$NVKE_REPO/cli/bin/nvkectl"
 git clone https://github.com/NVIDIA/aicr.git /root/aicr
-git -C /root/aicr checkout --detach a192f18c33063dc519aad82abf9e27833f9c5636
+git -C /root/aicr checkout --detach 6760b116fb73b2f09c283179dbbcefd032d26949
 export AICR=/root/nvke-lab-tools/bin/aicr
 (cd /root/aicr && go build -o "$AICR" ./cmd/aicr)
 ```
@@ -119,21 +119,31 @@ export COSIGN_KEY="$SIGNER_DIR/publisher.key" BUNDLE_KEY="$SIGNER_DIR/publisher.
 export NVKE_INSTALL_PLAIN_HTTP=1 NVKE_INSTALL_OFFLINE_KEY=1
 export NVKE_INSTALL_REGISTRY="$REGISTRY" NVKE_INSTALL_TAG=local-poc
 "$INSTALL_TOOLS/publish.sh" "$OUT" "$OUT/published"
-export INSTALL_MANIFEST="$OUT/published/install-manifest.yaml"
+export PUBLISHED_DIR="$OUT/published"
+export INSTALL_MANIFEST_REF="$(cat "$PUBLISHED_DIR/install-manifest.ref")"
+export SEED_ONLY_REF="$(cat "$PUBLISHED_DIR/seed-only.ref")"
 ```
 
 The published file has `siteNodeProvider: provisioned`, a required `seed` descriptor and an optional `managementPlane` descriptor. Each descriptor points to a signed OCI subject. `$OUT/published/seed-only.yaml` is the external-installer variant. The disposable key, HTTP registry and offline signing options are scoped to this lab.
 
-### 6. Bootstrap the site from the manifest
+### 6. Fill in the site and bootstrap it
 
 ```bash
 "$INSTALL_TOOLS/colima/verify-preflight.sh"
+export SITE_FILE=/root/nvke-local-site/site.yaml
+"$INSTALL_TOOLS/colima/generate-site.sh" > "$SITE_FILE"
+# This recipe declares one open value. Choose the management-plane controller's CPU request.
+sed -i 's/value: null/value: "250m"/' "$SITE_FILE"
+"$NVKECTL" validate sitespec -f "$SITE_FILE" --bundle-key "$BUNDLE_KEY" \
+  --bundle-plain-http 172.26.0.1:5123 --bundle-offline-key
 "$INSTALL_TOOLS/colima/bootstrap-colima.sh" --dry-run
 "$INSTALL_TOOLS/colima/bootstrap-colima.sh"
 kubectl --kubeconfig /root/nvke-local-site/local-site.kubeconfig get nodes
+kubectl --kubeconfig /root/nvke-local-site/local-site.kubeconfig -n nvke-controller \
+  get deployment nvke-controller -o json | jq '.spec.template.spec.containers[] | {name, cpu: .resources.requests.cpu}'
 ```
 
-The first command tests the seed-only path and two corrupt management-plane descriptors. The wrapper generates `sitespec.yaml` from `hosts.csv` and the node's running kubelet version, then runs `nvkectl bootstrap site -f sitespec.yaml --install-manifest "$INSTALL_MANIFEST" --bundle-key "$BUNDLE_KEY"` with the lab registry options. Bootstrap installs the management plane onto the newly formed site. If only that install failed after the handoff was saved, rerun the wrapper with `--resume-site-bundle`.
+The preflight script exercises the signed seed-only release and the completed local-manifest path and rejection of an unfilled literal, an untrusted signer, conflicting manifest sources and two corrupt management-plane descriptors. `generate-site.sh` reads the node inventory and the signed release. The bootstrap wrapper reads the saved `NVKESite`, verifies the manifest and both bundles, and installs the management plane. Its controller container should request `250m` CPU. If only that install failed after the handoff was saved, rerun the wrapper with `--resume-site-bundle`.
 
 ### 7. Start the simulator and verify the tenant
 
