@@ -28,11 +28,14 @@ ip=$(kubectl --kubeconfig "$site" get node "$node" -o json | jq -er 'first(.stat
 port=$(kubectl --kubeconfig "$site" -n nvke-controller get svc nvke-controller-external -o jsonpath='{.spec.ports[0].nodePort}')
 url="http://$ip:$port"
 curl -fsS --retry 5 --retry-all-errors --max-time 5 "$url/readyz"
-if curl -fsS --max-time 2 http://172.26.0.1:18080/healthz >/dev/null 2>&1; then
-  echo "late-start evidence requires an offline simulator before this step" >&2
-  exit 1
+if [[ ! -s .simulator-offline ]]; then
+  if curl -fsS --max-time 2 "$NVKECTL_NICO_ENDPOINT/healthz" >/dev/null 2>&1; then
+    echo 'Expected NICo Simulator to be offline on the first run' >&2
+    exit 1
+  fi
+  date -u '+site healthy; simulator offline at %FT%TZ' > .simulator-offline
 fi
-date -u '+site healthy; simulator offline at %FT%TZ'
+cat .simulator-offline
 bash "$repo/hack/local-site.sh" start-simulator
 date -u '+simulator started at %FT%TZ'
 printf '%s\n' "$url" > controller.url

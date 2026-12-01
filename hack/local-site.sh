@@ -16,6 +16,9 @@
 #                               the node, the stack config and credentials,
 #                               nico-sim, the files the flow needs; writes a
 #                               workspace and its env.sh
+#   hack/local-site.sh setup-before-simulator [COUNT]
+#                               prepare the manifest lab inventory, leaving
+#                               release publication and NICo startup separate
 #   hack/local-site.sh status   what is up
 #   hack/local-site.sh down     delete tenant clusters, nico-sim, the node and the workspace
 #
@@ -38,7 +41,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKSPACE="${NVKE_LOCAL_SITE_DIR:-${HOME}/nvke-local-site}"
 SITE="local-site"
 NODE="nvkectl-e2e-node1"
-NODE_COUNT="${NVKECTL_E2E_NODES:-1}"
+NODE_COUNT=1
 NODE_NETWORK="${NVKECTL_E2E_NETWORK:-nvkectl-e2e-nodes}"
 # The node's address on the substrate's default subnet. NVKECTL_E2E_NETWORK
 # may name another network of that subnet; the substrate's subnet and name
@@ -659,7 +662,11 @@ down() {
 
 case "${1:-}" in
   setup) setup ;;
-  setup-before-simulator) setup defer-simulator ;;
+  setup-before-simulator)
+    NODE_COUNT=${2:-1}
+    [[ $NODE_COUNT =~ ^[1-9][0-9]*$ ]] || die "expected a positive node count"
+    setup defer-simulator
+    ;;
   start-simulator) containerd_env; is_workspace || die "prepare the lab first"; nico_sim_up ;;
   status) status ;;
   down) down ;;

@@ -22,7 +22,7 @@ guest_shell() {
     # longer in the package index. Boot the supported kernel in this lab VM.
     colima ssh --profile "$COLIMA_PROFILE" -- test ! -c /dev/vtpmx || return 1
     colima ssh --profile "$COLIMA_PROFILE" -- sudo apt-get update
-    colima ssh --profile "$COLIMA_PROFILE" -- sudo apt-get install -y linux-image-generic
+    colima ssh --profile "$COLIMA_PROFILE" -- sudo apt-get install -y --no-install-recommends linux-image-generic linux-firmware-minimal
     colima restart --profile "$COLIMA_PROFILE"
     make -C "$repo/controller" host-up
   fi
@@ -37,7 +37,10 @@ enter() {
     git -c safe.directory="$repo" clone --depth 1 --no-tags --branch "$1" "file://$repo" /root/nvke-demo
   fi
   cd /root/nvke-demo
-  [[ $(git rev-parse HEAD) == "$2" ]] || die 'This guest has a different checkout. Use a fresh COLIMA_PROFILE.'
+  if [[ $(git rev-parse HEAD) != "$2" ]]; then
+    git -c safe.directory="$repo" fetch "file://$repo" "$1"
+    git merge --ff-only "$2"
+  fi
   export DEMO="$PWD/release/install/colima/demo.sh"
   exec bash -i
 }
@@ -110,14 +113,16 @@ nodes() {
     systemctl restart containerd.service
   fi
   sysctl -w fs.inotify.max_user_instances=2048
-  NVKECTL_E2E_NODES=3 bash "$repo/hack/local-site.sh" setup-before-simulator
+  bash "$repo/hack/local-site.sh" setup-before-simulator 3
   [[ $(wc -l < "$workspace/hosts.csv") -eq 4 ]] || die 'Expected three inventory rows plus the CSV header.'
   # shellcheck source=../../../cli/e2e/bootstrap/bgp-lib.sh
   source "$repo/cli/e2e/bootstrap/bgp-lib.sh"
   NODE_NETWORK=nvkectl-e2e-nodes BGP_CONTAINER=nvke-local-site-bgp
   BGP_RENDER_DIR="$workspace/bgp" BGP_FILES_DIR="$repo/controller/hack/bgp-containers"
   FRR_IMAGE=${NVKECTL_E2E_FRR_IMAGE:-quay.io/frrouting/frr:9.1.0}
-  start_bgp_speaker || die 'Could not start the BGP peer for the site VIP.'
+  if ! nerdctl exec "$BGP_CONTAINER" vtysh -c 'show version' >/dev/null 2>&1; then
+    start_bgp_speaker || die 'Could not start the BGP peer for the site VIP.'
+  fi
   cat "$workspace/hosts.csv"
 }
 

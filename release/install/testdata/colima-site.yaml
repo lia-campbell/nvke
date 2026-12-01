@@ -15,7 +15,13 @@ spec:
     nodes:
       - name: "node1"
         ip: "172.26.0.10"
-        tpmEkThumbprint: "5640663b6c52e8dd36e191631f5769dc3fba7fde4f5433d23c1f8dd385fe6659"
+        tpmEkThumbprint: "fcd5cc218600e376d49ca30f6e78bd79c705a2b25b010bb5564311a34c6fccd5"
+      - name: "node2"
+        ip: "172.26.0.11"
+        tpmEkThumbprint: "e2c154970a0001fd527dbb0d94243bed64350395088a4446bbf3f8f4b31266b8"
+      - name: "node3"
+        ip: "172.26.0.12"
+        tpmEkThumbprint: "d29fbe88a7b6c419723fffc6715374097c5a58388aa8c94b3e74b2ebbeee6754"
     # Kubernetes version to install — plain semantic version, no leading "v".
     k8sVersion: "1.34.8"
     # CNI plugin. New management clusters use "ovn-kubernetes".
@@ -37,8 +43,7 @@ spec:
     # than one entry. It needs BGP routing to the nodes and must not overlap
     # podCidr or serviceCidr. It may equal a declared node IP. A single-node
     # cluster may leave it empty and use that node's IP as its fixed endpoint.
-    # controlPlaneVIP: "10.0.0.100"
-
+    controlPlaneVIP: "172.26.1.1"
     # Optional: gRPC port nvke-agent listens on. Defaults to "15005".
     # nodeAgentPort: "15005"
 
@@ -48,7 +53,7 @@ spec:
   spire:
     upstreamCA: true
   install:
-    manifestRef: oci://172.26.0.1:5123/nvke/site-contract/install-manifest@sha256:1316f945961968343f423dc2c804b1d89e8a4f9d8b36f21a1acf1463d8423701
+    manifestRef: oci://172.26.0.1:5123/nvke/install-manifest@sha256:f9dda72741216a3be3cc75f9a8d9a2f91507ef450ce4b06f0f87d361c135d2d7
     settings:
       - name: controllerCPURequest
         value: "250m"
