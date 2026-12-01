@@ -16,11 +16,11 @@ func TestInstallSettingReachesChart(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings, err := m.SiteSettings()
-	if err != nil || len(settings) != 1 || settings[0].Name != "controllerCPURequest" || settings[0].Value != nil {
-		t.Fatalf("generated placeholders: %+v, %v", settings, err)
+	if err != nil || len(settings) != 1 || settings[0].Name != "controllerCPURequest" || settings[0].Value != "250m" {
+		t.Fatalf("generated defaults: %+v, %v", settings, err)
 	}
-	if err := m.ResolveSettings(nil); err == nil {
-		t.Fatal("unfilled release accepted")
+	if err := m.ResolveSettings(nil); err != nil {
+		t.Fatal(err)
 	}
 	site, err := sitespec.LoadDescription("../../../../nvke-install-manifest-poc/demo/testdata/colima-site.yaml")
 	if err != nil {
@@ -71,7 +71,7 @@ func TestLiteralScalarTypes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b := Binding{From: "constant", Name: "example", Type: test.kind, Value: test.value}
+		b := Binding{From: "constant", Name: "example", Type: test.kind, Default: test.value}
 		b.To.Component, b.To.Path = "nvke-controller", test.path
 		m.Seed.Settings = append(m.Seed.Settings, b)
 		err = m.Seed.validate("seed", "provisioned")
@@ -81,6 +81,9 @@ func TestLiteralScalarTypes(t *testing.T) {
 		}
 		if err != nil {
 			continue
+		}
+		if err := m.ResolveSettings(nil); err != nil {
+			t.Fatal(err)
 		}
 		v := Verified{role: "seed", descriptor: m.Seed}
 		var got any = v.overrides("nvke-controller", Inputs{Site: &sitespec.SiteSpec{}})
@@ -120,9 +123,22 @@ func TestReleaseLiteralDefaultsAndConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := bindings[0]
-	b.Value = "125m"
-	if err = m.ResolveSettings(nil); err != nil {
-		t.Fatalf("local manifest with a completed literal: %v", err)
+	if err = m.ResolveSettings([]sitespec.InstallSetting{{Name: b.Name, Value: "500m"}}); err != nil || b.Value != "500m" {
+		t.Fatalf("site override: got %v, error %v", b.Value, err)
+	}
+	if err = m.ResolveSettings(nil); err != nil || b.Value != "250m" {
+		t.Fatalf("inherited release default: got %v, error %v", b.Value, err)
+	}
+	b.Default = nil
+	settings, err := m.SiteSettings()
+	if err != nil || len(settings) != 1 || settings[0].Value != nil {
+		t.Fatalf("open input: got %+v, error %v", settings, err)
+	}
+	if err = m.ResolveSettings(nil); err == nil {
+		t.Fatal("accepted open input without a site value")
+	}
+	if err = m.ResolveSettings([]sitespec.InstallSetting{{Name: b.Name, Value: "125m"}}); err != nil || b.Value != "125m" {
+		t.Fatalf("required site input: got %v, error %v", b.Value, err)
 	}
 	m.Seed.Settings = append(m.Seed.Settings, *b)
 	if _, err = m.SiteSettings(); err == nil {

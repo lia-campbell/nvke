@@ -41,11 +41,12 @@ type Component struct {
 	Digest string `yaml:"digest"`
 }
 type Binding struct {
-	From  string `yaml:"from"`
-	Name  string `yaml:"name,omitempty"`
-	Type  string `yaml:"type,omitempty"`
-	Value any    `yaml:"value,omitempty"`
-	To    struct {
+	From    string `yaml:"from"`
+	Name    string `yaml:"name,omitempty"`
+	Type    string `yaml:"type,omitempty"`
+	Default any    `yaml:"default,omitempty" json:"-"`
+	Value   any    `yaml:"-"` // Effective literal included in the site handoff digest.
+	To      struct {
 		Component string `yaml:"component"`
 		Path      string `yaml:"path"`
 	} `yaml:"to"`
@@ -149,11 +150,11 @@ func (d Descriptor) validate(role, provider string) error {
 		if b.From == "constant" {
 			kind, supported := literalTypes[b.To.Path]
 			ok = supported && kind == b.Type && b.To.Component == "nvke-controller" && settingName.MatchString(b.Name)
-			if ok && b.Value != nil && !validLiteral(b) {
-				return fmt.Errorf("%s: invalid %s value for %s", role, b.Type, b.Name)
+			if ok && b.Default != nil && !validLiteral(b.Type, b.Default) {
+				return fmt.Errorf("%s: invalid %s default for %s", role, b.Type, b.Name)
 			}
 		} else {
-			ok = ok && b.From == source && b.Name == "" && b.Type == "" && b.Value == nil
+			ok = ok && b.From == source && b.Name == "" && b.Type == "" && b.Default == nil
 		}
 		if !ok || seen[target] {
 			return fmt.Errorf("%s: unsupported or duplicate binding %s -> %s", role, b.From, target)

@@ -22,24 +22,24 @@ var (
 	}
 )
 
-func validLiteral(b Binding) bool {
-	switch b.Type {
+func validLiteral(kind string, value any) bool {
+	switch kind {
 	case "quantity":
-		s, ok := b.Value.(string)
+		s, ok := value.(string)
 		q, err := resource.ParseQuantity(s)
 		return ok && err == nil && q.Sign() > 0
 	case "boolean":
-		_, ok := b.Value.(bool)
+		_, ok := value.(bool)
 		return ok
 	case "fraction":
-		switch n := b.Value.(type) {
+		switch n := value.(type) {
 		case int:
 			return n == 0 || n == 1
 		case float64:
 			return n >= 0 && n <= 1
 		}
 	case "string":
-		s, ok := b.Value.(string)
+		s, ok := value.(string)
 		return ok && serviceName.MatchString(s)
 	}
 	return false
@@ -75,7 +75,7 @@ func (m *Manifest) SiteSettings() ([]sitespec.InstallSetting, error) {
 	}
 	var settings []sitespec.InstallSetting
 	for _, b := range bindings {
-		settings = append(settings, sitespec.InstallSetting{Name: b.Name, Value: b.Value})
+		settings = append(settings, sitespec.InstallSetting{Name: b.Name, Value: b.Default})
 	}
 	return settings, nil
 }
@@ -95,18 +95,18 @@ func (m *Manifest) ResolveSettings(settings []sitespec.InstallSetting) error {
 	}
 	resolved := make([]any, len(bindings))
 	for idx, binding := range bindings {
-		effective := *binding
+		effective := binding.Default
 		if value, ok := values[binding.Name]; ok {
-			effective.Value = value
+			effective = value
 			delete(values, binding.Name)
 		}
-		if effective.Value == nil {
-			return fmt.Errorf("install setting %q requires a value (%s)", effective.Name, effective.Type)
+		if effective == nil {
+			return fmt.Errorf("install setting %q requires a value (%s)", binding.Name, binding.Type)
 		}
-		if !validLiteral(effective) {
-			return fmt.Errorf("install setting %q requires a valid %s", effective.Name, effective.Type)
+		if !validLiteral(binding.Type, effective) {
+			return fmt.Errorf("install setting %q requires a valid %s", binding.Name, binding.Type)
 		}
-		resolved[idx] = effective.Value
+		resolved[idx] = effective
 	}
 	for name := range values {
 		return fmt.Errorf("unknown install setting %q", name)

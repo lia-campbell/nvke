@@ -23,7 +23,7 @@ nvkectl generate sitespec my-tier0-site --nodes hosts.csv \
   --install-manifest "$INSTALL_MANIFEST_REF" --bundle-key publisher.pub > site.yaml
 ```
 
-Edit each `value: null` in `spec.install.settings`. In the sample release, `controllerCPURequest` accepts a positive Kubernetes quantity such as `"250m"`. Then validate the completed file.
+The sample release pre-fills `controllerCPURequest` with `"250m"` under `spec.install.settings`. Keep it or set a different positive Kubernetes quantity. Fill any `value: null` entries before validating the site.
 
 ```bash
 nvkectl validate sitespec -f site.yaml --bundle-key publisher.pub

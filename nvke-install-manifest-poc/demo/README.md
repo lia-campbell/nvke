@@ -41,20 +41,19 @@ nvkectl version
 
 The environment selects the newly built CLI, node inventory, site credentials and release verification options. The working directory contains the operator inputs. The producer's signing key stays in its own directory.
 
-### 5. Generate, complete and bootstrap the site
+### 5. Generate, validate and bootstrap the site
 
 ```bash
 nvkectl generate sitespec local-site --nodes hosts.csv \
   --set "cluster.k8sVersion=$K8S_VERSION" --set cluster.controlPlaneVIP=172.26.1.1 \
   --set cluster.podCidr=10.244.0.0/16 --set cluster.kubeletConfig.systemReservedMemory=512Mi \
   --set spire.upstreamCA=true --install-manifest "$INSTALL_MANIFEST_REF" "${BUNDLE_TRUST[@]}" > site.yaml
-sed -i 's/value: null/value: "250m"/' site.yaml
 nvkectl validate sitespec -f site.yaml "${BUNDLE_TRUST[@]}"
 nvkectl bootstrap site -f site.yaml "${BUNDLE_TRUST[@]}" --timeout 25m
 kubectl --kubeconfig local-site.kubeconfig get nodes -o wide
 ```
 
-The sample release leaves one value open, `controllerCPURequest`. The edit sets it to `250m`. Expect three Ready site control-plane nodes. If the management-plane install failed after the CLI saved the site handoff, rerun the same bootstrap command with `--resume-site-bundle`. [Example site file](testdata/colima-site.yaml) · [Matching install manifest](testdata/published-install-manifest.yaml)
+The sample release defaults `controllerCPURequest` to `250m`. The generated site is ready to use. To try an override, change that entry’s `value` to `"500m"` in `site.yaml` before validation. Expect three Ready site control-plane nodes. If the management-plane install failed after the CLI saved the site handoff, rerun the same bootstrap command with `--resume-site-bundle`. [Example site file](testdata/colima-site.yaml) · [Matching install manifest](testdata/published-install-manifest.yaml)
 
 ### 6. Start NICo Simulator separately and create a tenant
 

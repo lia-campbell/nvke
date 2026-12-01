@@ -71,24 +71,24 @@ $defs:
                   properties:
                     component: {const: nvke-controller}
                     path: {type: string}
-                value: {}
+                default: {description: Release default used when the site omits this setting.}
               oneOf:
                 - properties:
                     type: {const: quantity}
                     to: {properties: {path: {enum: [resources.requests.cpu, resources.requests.memory]}}}
-                    value: {type: [string, 'null']}
+                    default: {type: [string, 'null']}
                 - properties:
                     type: {const: boolean}
                     to: {properties: {path: {const: serviceMonitor.enabled}}}
-                    value: {type: [boolean, 'null']}
+                    default: {type: [boolean, 'null']}
                 - properties:
                     type: {const: fraction}
                     to: {properties: {path: {const: nodeAgent.readiness.jitter}}}
-                    value: {type: [number, 'null'], minimum: 0, maximum: 1}
+                    default: {type: [number, 'null'], minimum: 0, maximum: 1}
                 - properties:
                     type: {const: string}
                     to: {properties: {path: {const: tracing.serviceName}}}
-                    value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
+                    default: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
             - const: {from: clusterName, to: {component: spire, path: global.spire.clusterName}}
             - const: {from: spire.trustDomain, to: {component: spire, path: global.spire.trustDomain}}
             - const: {from: spire.trustDomain, to: {component: nvke-controller, path: spiffe.trustDomain}}

@@ -7,30 +7,33 @@ For a manifest with a site bundle, supply the CAPNICo endpoint, organization and
 ```bash
 nvkectl generate sitespec lab --nodes hosts.csv --install-manifest "$INSTALL_MANIFEST_REF" \
   --bundle-key publisher.pub > site.yaml
-# Fill in the release-declared values under spec.install.settings.
+# Review the defaults and fill any open values under spec.install.settings.
 nvkectl validate sitespec -f site.yaml --bundle-key publisher.pub
 nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub --dry-run
 nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub
 ```
 
-The release owner may leave a literal open in a role's `installTimeSettings`.
+NVKR declares each literal in the role’s `installTimeSettings`. The Colima release supplies a default for the management-plane NVKE controller’s CPU request.
 
 ```yaml
 - from: constant
   name: controllerCPURequest
   type: quantity
+  default: "250m"
   to: {component: nvke-controller, path: resources.requests.cpu}
 ```
 
-Generation verifies the manifest and emits this entry under `NVKESite.spec.install.settings` with `value: null`. Set the value before bootstrap.
+Generation verifies the manifest and copies its default into `NVKESite.spec.install.settings`. The operator can accept the generated value or choose a site-specific request. This site requests half a CPU.
 
 ```yaml
 settings:
   - name: controllerCPURequest
-    value: "250m"
+    value: "500m"
 ```
 
-The release names the destination and may set a typed `value` as a default. A supplied site value takes precedence. An omitted value without a default, or an explicit null site value, fails preflight. For a legacy site spec, pass `--install-manifest ./install-manifest.yaml` and fill the binding's `value` directly in that local file. The single-file flow keeps the signed release bytes intact and checks the manifest signature again at bootstrap.
+Bootstrap uses the site’s `value` when the entry is present and the release’s `default` when the entry is omitted. If NVKR omits the default, generation emits `value: null` and the operator must fill it before bootstrap. Preflight rejects an explicit null site value even when the release has a default. Fixed settings that operators never tune belong in the bundle’s Helm values.
+
+The legacy two-file command accepts `--install-manifest ./install-manifest.yaml` with each required literal supplied as a `default` in that local file. For a local file from the earlier POC, rename a binding’s `value` to `default`. The single-file flow keeps the signed release bytes intact and checks the manifest signature again at bootstrap.
 
 Literal destinations on the NVKE controller chart support positive Kubernetes quantities for CPU and memory requests, a boolean for `serviceMonitor.enabled`, a number from 0 to 1 for `nodeAgent.readiness.jitter`, and a service name for `tracing.serviceName`. Names must be unique across roles. A chart destination can have one binding per role.
 

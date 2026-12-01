@@ -49,13 +49,17 @@ class ManifestTests(unittest.TestCase):
         schema = Draft202012Validator(yaml.safe_load((assemble.SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes()))
         binding, = [item for item in manifest["managementPlane"]["installTimeSettings"]
                     if item["from"] == "constant"]
-        self.assertNotIn("value", binding)
+        self.assertEqual(binding.pop("default"), "250m")
+        self.assertTrue(schema.is_valid(manifest))
+        binding["value"] = "250m"
+        self.assertFalse(schema.is_valid(manifest))
+        del binding["value"]
         for value, valid in [(None, True), ("250m", True), (False, False),
                              ({"image": "other"}, False), (["250m"], False)]:
             with self.subTest(value=value):
-                binding["value"] = value
+                binding["default"] = value
                 self.assertEqual(schema.is_valid(manifest), valid)
-        binding["value"] = "250m"
+        binding["default"] = "250m"
         binding["to"]["path"] = "image.repository"
         self.assertFalse(schema.is_valid(manifest))
 

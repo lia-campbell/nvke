@@ -8,7 +8,7 @@ The command loads the file, applies defaults, and validates every field before
 it dispatches any work. Any invalid or missing field fails fast with a clear
 error and no node is touched.
 
-For release-based bootstrap, generate a versioned `NVKESite` with `--install-manifest`. Its `metadata.name` supplies the site name, its inventory is under `spec`, and `spec.install` selects the signed release and supplies named values. The JSON Schema describes the YAML structure, including the null placeholders generation emits. Run `nvkectl validate sitespec -f site.yaml --bundle-key publisher.pub` after filling them in. The CLI checks the effective configuration and the signed release's declarations. [NVKESite v1alpha1 schema](../schemas/v1alpha1/site.schema.yaml) · [Site file used by the Colima bootstrap](../../nvke-install-manifest-poc/demo/testdata/colima-site.yaml)
+For release-based bootstrap, generate a versioned `NVKESite` with `--install-manifest`. Its `metadata.name` supplies the site name, its inventory is under `spec`, and `spec.install` selects the signed release and supplies named values. The JSON Schema describes the YAML structure, including the null placeholders generation emits. Run `nvkectl validate sitespec -f site.yaml --bundle-key publisher.pub` after filling them in. The CLI checks the effective configuration and the signed release's declarations. [NVKESite v1alpha1 schema](../schemas/v1alpha1/site.schema.yaml) · [Generated Colima site](../../nvke-install-manifest-poc/demo/testdata/colima-site.yaml)
 
 A ready-to-copy legacy example is in [`examples/sitespec.yaml`](https://github.com/dsx-ai-factory/nvke/blob/main/cli/examples/sitespec.yaml).
 

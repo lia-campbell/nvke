@@ -12,6 +12,7 @@ site:
   - from: constant
     name: controllerCPURequest
     type: quantity
+    default: "250m"
     to: {component: nvke-controller, path: resources.requests.cpu}
   - from: site.controlPlaneEndpoint
     to: {component: nvke-controller, path: spiffe.spire.serverAddress}
