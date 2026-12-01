@@ -11,7 +11,7 @@ import (
 )
 
 func TestInstallSettingReachesChart(t *testing.T) {
-	m, err := Load("../../../../release/install/testdata/published-install-manifest.yaml", "provisioned")
+	m, err := Load("../../../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml", "provisioned")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func TestInstallSettingReachesChart(t *testing.T) {
 	if err := m.ResolveSettings(nil); err == nil {
 		t.Fatal("unfilled release accepted")
 	}
-	site, err := sitespec.LoadDescription("../../../../release/install/testdata/colima-site.yaml")
+	site, err := sitespec.LoadDescription("../../../../nvke-install-manifest-poc/demo/testdata/colima-site.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestLiteralScalarTypes(t *testing.T) {
 		{"spiffe.trustDomain", "string", "forged", false},
 		{"resources.requests.cpu", "string", "250m", false},
 	} {
-		m, err := Load("../../../../release/install/testdata/published-install-manifest.yaml", "provisioned")
+		m, err := Load("../../../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml", "provisioned")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +100,7 @@ func TestRejectInvalidSiteSettings(t *testing.T) {
 		{{Name: "controllerCPURequest", Value: "250m"}, {Name: "controllerCPURequest", Value: "500m"}},
 		{{Name: "controllerCPURequest", Value: nil}},
 	} {
-		m, err := Load("../../../../release/install/testdata/published-install-manifest.yaml", "provisioned")
+		m, err := Load("../../../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml", "provisioned")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestRejectInvalidSiteSettings(t *testing.T) {
 }
 
 func TestReleaseLiteralDefaultsAndConflicts(t *testing.T) {
-	m, err := Load("../../../../release/install/testdata/published-install-manifest.yaml", "provisioned")
+	m, err := Load("../../../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml", "provisioned")
 	if err != nil {
 		t.Fatal(err)
 	}

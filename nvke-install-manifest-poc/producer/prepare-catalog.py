@@ -71,6 +71,7 @@ def main():
             projected.append(str(output.relative_to(root)))
         refs[name]["manifestFiles"] = projected
     if args.lab_storage:
+        shutil.copytree(source.parent / "demo/lab-storage", components / "lab-storage")
         recipe["spec"]["componentRefs"].insert(0, {
             "name": "lab-storage", "type": "Helm", "manifestFiles": ["components/lab-storage/resources.yaml"],
         })

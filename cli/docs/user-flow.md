@@ -1,10 +1,10 @@
 # Bootstrap a site and create a tenant cluster
 
-Use one `NVKESite` file with `nvkectl bootstrap site`. It describes the machines, network, cluster identity and site-specific install values. Its `spec.install.manifestRef` pins the release’s **NVKEInstallManifest**, which selects the signed software for the seed and optional management plane. The Colima run shows both sides of this contract. The release declares the chart inventory and an open CPU request. The site pins that release and supplies `250m`. [Published install manifest](../../release/install/testdata/published-install-manifest.yaml) · [Completed NVKESite](../../release/install/testdata/colima-site.yaml)
+Use one `NVKESite` file with `nvkectl bootstrap site`. It describes the machines, network, cluster identity and site-specific install values. Its `spec.install.manifestRef` pins the release’s **NVKEInstallManifest**, which selects the signed software for the seed and optional management plane. The Colima run shows both sides of this contract. The release declares the chart inventory and an open CPU request. The site pins that release and supplies `250m`. [Published install manifest](../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml) · [Completed NVKESite](../../nvke-install-manifest-poc/demo/testdata/colima-site.yaml)
 
 ### 1. Obtain the release and its signing key
 
-Use the release’s `nvkectl` binary and export the published `oci://…@sha256:…` subject as `INSTALL_MANIFEST_REF`. For an NVKR publication, verify the Run against your release policy and obtain the manifest from its verified outputs. Obtain the trusted bundle publisher’s public key independently and save it as `publisher.pub`. The Colima producer in this branch can also publish a manifest and signed bundles. [Release verification](../../docs/operate/build-node-images.md) · [Local producer](../../release/install/README.md)
+Use the release’s `nvkectl` binary and export the published `oci://…@sha256:…` subject as `INSTALL_MANIFEST_REF`. For an NVKR publication, verify the Run against your release policy and obtain the manifest from its verified outputs. Obtain the trusted bundle publisher’s public key independently and save it as `publisher.pub`. The Colima producer in this branch can also publish a manifest and signed bundles. [Release verification](../../docs/operate/build-node-images.md) · [Local producer](../../nvke-install-manifest-poc/README.md)
 
 | Manifest field | What bootstrap does with it |
 |---|---|

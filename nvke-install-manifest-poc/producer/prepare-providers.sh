@@ -4,8 +4,9 @@
 
 # Assemble the catalog inputs. clusterctl generates YAML locally; Helmfile owns installation.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
-components=release/install/catalog/components
+producer=$(cd "$(dirname "$0")" && pwd)
+cd "$producer/../.."
+components="$producer/catalog/components"
 capi=$("${MAKE:-make}" -s print-CAPI_VERSION)
 cert_manager=$("${MAKE:-make}" -s print-CERT_MANAGER_VERSION)
 fetch() {
@@ -23,4 +24,4 @@ done
 mkdir -p "$components"/{provisioned-provider,capnico}
 cp cli/internal/bootstrap/controllerdeploy/manifests/provisioned-provider.yaml "$components/provisioned-provider/resources.yaml"
 cp deploy/nico/capnico/capnico.yaml "$components/capnico/resources.yaml"
-python3 release/install/split-resources.py
+python3 "$producer/split-resources.py"

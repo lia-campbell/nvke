@@ -26,7 +26,7 @@ if ! curl -fsS --max-time 2 "http://$addr/v2/" >/dev/null 2>&1; then
   fi
   curl -fsS --retry 12 --retry-connrefused "http://$addr/v2/" >/dev/null
 fi
-repo=$(cd "$(dirname "$0")/../../.." && pwd)
+repo=$(cd "$(dirname "$0")/../.." && pwd)
 export BUILDKIT_HOST=unix:///run/buildkit-nerdctl/buildkitd.sock
 make -C "$repo/cli" images CONTROLLER_IMAGE=nvke.local/nke-controller:install-manifest
 nerdctl build -t nvke.local/controller-profiles:local -f "$repo/controller/test/fixtures/Dockerfile" "$repo/controller/test/fixtures"

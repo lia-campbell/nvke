@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadPublishedManifest(t *testing.T) {
-	const fixture = "../../../../release/install/testdata/published-install-manifest.yaml"
+	const fixture = "../../../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml"
 	if _, err := Load(fixture, "provisioned"); err != nil {
 		t.Fatal(err)
 	}

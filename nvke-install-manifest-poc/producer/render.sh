@@ -4,7 +4,7 @@
 set -euo pipefail
 out=$(mkdir -p "${1:?usage: render.sh OUTPUT_DIRECTORY}" && cd "$1" && pwd)
 cd "$(dirname "$0")"
-inventory=${INVENTORY:-$PWD/testdata/inventory.local.yaml}
+inventory=${INVENTORY:-$PWD/../demo/testdata/inventory.local.yaml}
 seed=seed
 case "${SEED_PROVIDER:-provisioned}" in
   provisioned) ;;

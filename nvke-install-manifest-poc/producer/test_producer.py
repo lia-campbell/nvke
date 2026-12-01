@@ -23,7 +23,7 @@ class ManifestTests(unittest.TestCase):
         schema = yaml.safe_load((assemble.SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes())
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
-        published = (root / "testdata/published-install-manifest.yaml").read_bytes()
+        published = (root.parent / "demo/testdata/published-install-manifest.yaml").read_bytes()
         self.assertFalse(any(isinstance(token, (yaml.AnchorToken, yaml.AliasToken))
                              for token in yaml.scan(published)))
         manifest = yaml.safe_load(published)
@@ -45,7 +45,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_manifest_literal_contract(self):
         root = pathlib.Path(__file__).parent
-        manifest = yaml.safe_load((root / "testdata/published-install-manifest.yaml").read_bytes())
+        manifest = yaml.safe_load((root.parent / "demo/testdata/published-install-manifest.yaml").read_bytes())
         schema = Draft202012Validator(yaml.safe_load((assemble.SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes()))
         binding, = [item for item in manifest["managementPlane"]["installTimeSettings"]
                     if item["from"] == "constant"]
@@ -64,7 +64,7 @@ class ManifestTests(unittest.TestCase):
         schema = yaml.safe_load((assemble.SCHEMA_DIR / "site.schema.yaml").read_bytes())
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
-        site = yaml.safe_load((root / "testdata/colima-site.yaml").read_bytes())
+        site = yaml.safe_load((root.parent / "demo/testdata/colima-site.yaml").read_bytes())
         validator.validate(site)
 
         # Generation and bootstrap use the same shape. The release resolves the open input.

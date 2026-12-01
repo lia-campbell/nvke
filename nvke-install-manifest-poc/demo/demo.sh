@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-repo=$(cd "$dir/../../.." && pwd)
-install_dir=$(dirname "$dir")
+repo=$(cd "$dir/../.." && pwd)
+producer="$repo/nvke-install-manifest-poc/producer"
 workspace=/root/nvke-local-site
 tools=/root/nvke-demo-tools
 release=/root/nvke-demo-release
@@ -41,8 +41,8 @@ enter() {
     git -c safe.directory="$repo" fetch "file://$repo" "$1"
     git merge --ff-only "$2"
   fi
-  export PATH="$PWD/release/install/colima:$PATH"
-  export DEMO="$PWD/release/install/colima/demo.sh"
+  export PATH="$PWD/nvke-install-manifest-poc/demo:$PATH"
+  export DEMO="$PWD/nvke-install-manifest-poc/demo/demo.sh"
   exec bash -i
 }
 
@@ -90,16 +90,16 @@ publish() {
   done
   jq -n --rawfile c "$release/controller.digest" --rawfile p "$release/provider.digest" \
     --rawfile f "$release/profiles.digest" '{controller:$c,provider:$p,profiles:$f}|map_values(rtrimstr("\n"))' > "$release/images.json"
-  "$install_dir/prepare-providers.sh"
-  NVKE_INSTALL_LAB_STORAGE=1 "$install_dir/render.sh" "$release"
+  "$producer/prepare-providers.sh"
+  NVKE_INSTALL_LAB_STORAGE=1 "$producer/render.sh" "$release"
   python3 "$dir/package.py" "$release" "$release/images.json"
-  python3 "$install_dir/check-bundles.py" "$release"
+  python3 "$producer/check-bundles.py" "$release"
   install -d -m 700 "$release/signer"
   export COSIGN_PASSWORD='' COSIGN_KEY="$release/signer/publisher.key"
   if [[ ! -e $COSIGN_KEY ]]; then cosign generate-key-pair --output-key-prefix "$release/signer/publisher"; fi
   export NVKE_INSTALL_PLAIN_HTTP=1 NVKE_INSTALL_OFFLINE_KEY=1
   export NVKE_INSTALL_REGISTRY="$registry/nvke" NVKE_INSTALL_TAG=colima
-  "$install_dir/publish.sh" "$release" "$release/published"
+  "$producer/publish.sh" "$release" "$release/published"
   log "Operator inputs: $(cat "$release/published/install-manifest.ref") and $release/signer/publisher.pub"
 }
 
@@ -116,7 +116,7 @@ nodes() {
   sysctl -w fs.inotify.max_user_instances=2048
   bash "$repo/hack/local-site.sh" setup-before-simulator 3
   [[ $(wc -l < "$workspace/hosts.csv") -eq 4 ]] || die 'Expected three inventory rows plus the CSV header.'
-  # shellcheck source=../../../cli/e2e/bootstrap/bgp-lib.sh
+  # shellcheck source=../../cli/e2e/bootstrap/bgp-lib.sh
   source "$repo/cli/e2e/bootstrap/bgp-lib.sh"
   NODE_NETWORK=nvkectl-e2e-nodes BGP_CONTAINER=nvke-local-site-bgp
   BGP_RENDER_DIR="$workspace/bgp" BGP_FILES_DIR="$repo/controller/hack/bgp-containers"

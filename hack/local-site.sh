@@ -527,7 +527,7 @@ setup() {
   write_inputs
   if [[ "${1:-}" == defer-simulator ]]; then
     log "Inventory for ${NODE_COUNT} simulated site node(s) is ready in ${WORKSPACE}/hosts.csv."
-    log "Source ${WORKSPACE}/env.sh and follow the Colima instructions in release/install/README.md to bootstrap the site."
+    log "Source ${WORKSPACE}/env.sh and follow the Colima instructions in nvke-install-manifest-poc/demo/README.md to bootstrap the site."
     return
   fi
   nico_sim_up

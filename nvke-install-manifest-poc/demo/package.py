@@ -13,8 +13,9 @@ import tarfile
 import tempfile
 import yaml
 
-root = Path(__file__).resolve().parents[1]
-repo = root.parent.parent
+demo = Path(__file__).resolve().parent
+producer = demo.parent / "producer"
+repo = demo.parent.parent
 registry = "172.26.0.1:5123"
 parser = argparse.ArgumentParser()
 parser.add_argument("outputs", type=Path)
@@ -22,7 +23,7 @@ parser.add_argument("image_digests", type=Path)
 args = parser.parse_args()
 out = args.outputs.resolve()
 pins = json.loads(args.image_digests.read_text())
-inventory = yaml.safe_load((root / "testdata/inventory.local.yaml").read_bytes())
+inventory = yaml.safe_load((demo / "testdata/inventory.local.yaml").read_bytes())
 metadata = {a["reference"].split("/")[-1]: a for a in inventory["artifacts"] if a["type"] == "chart"}
 
 def digest(data):
@@ -52,7 +53,7 @@ def fetch_chart(name):
 # The controller and PostgreSQL charts come from this checkout.
 archives = {name: fetch_chart(name) for name in ("temporal", "spire", "spire-crds")}
 manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name": "colima"}, siteNodeProvider="provisioned")
-settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
+settings = yaml.safe_load((producer / "config/settings.yaml").read_bytes())
 for role, field in (("seed", "seed"), ("site", "managementPlane")):
     components = {}
     src = out / role
