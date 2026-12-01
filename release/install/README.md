@@ -34,15 +34,15 @@ Use an Apple Silicon Mac with Git, Make and Colima. The demo uses a Docker profi
 ```bash
 git clone --branch poc/install-manifest https://github.com/lia-campbell/nvke.git nvke-install-lab
 cd nvke-install-lab
-release/install/colima/demo.sh shell
+release/install/colima/nvke-demo shell
 ```
 
-The launcher enables the virtual TPM, copies the checked-out fork revision onto the VM disk and opens a root Bash shell with `$DEMO` set. The default profile is `nvke-install-lab`. If Ubuntu needs a newer kernel for its TPM module, the launcher installs it and restarts that profile.
+The launcher enables the virtual TPM, copies the checked-out fork revision onto the VM disk and opens a root Bash shell where `nvke-demo` is on `PATH`. The default profile is `nvke-install-lab`. If Ubuntu needs a newer kernel for its TPM module, the launcher installs it and restarts that profile.
 
 ### 2. Publish the release as NVKR would
 
 ```bash
-"$DEMO" publish
+nvke-demo publish
 ```
 
 This installs the producer tools, builds AICR, starts the local registry, builds the workload images, renders and checks both Helmfile bundles, and signs and publishes them with the install manifest. The seed contains the provisioned provider. The management plane contains CAPNICo. Both install cert-manager and CAPI. Publication can run before any site nodes exist.
@@ -52,7 +52,7 @@ The handoff is a digest-pinned manifest reference and a public verification key.
 ### 3. Pre-provision three site nodes
 
 ```bash
-"$DEMO" nodes
+nvke-demo nodes
 ```
 
 This produces `/root/nvke-local-site/hosts.csv` with three IPs and TPM endorsement-key thumbprints, the SPIRE bootstrap CA, and the BGP peer for the site API VIP at `172.26.1.1`. NICo Simulator starts in step 6.
@@ -60,7 +60,7 @@ This produces `/root/nvke-local-site/hosts.csv` with three IPs and TPM endorseme
 ### 4. Prepare the bootstrap host and build the CLI
 
 ```bash
-"$DEMO" prepare-host
+nvke-demo prepare-host
 source /root/nvke-local-site/operator.env
 make -C "$NVKE_REPO/cli" build
 nvkectl version
@@ -86,7 +86,7 @@ The sample release leaves one value open, `controllerCPURequest`. The edit sets 
 ### 6. Start NICo Simulator separately and create a tenant
 
 ```bash
-"$DEMO" start-simulator
+nvke-demo start-simulator
 nvkectl config set-site --name local-site --url "$(cat controller.url)" --kubeconfig local-site.kubeconfig
 nvkectl --site local-site create machineimage -f releases/machineimage.yaml
 nvkectl --site local-site create clusterrelease -f releases/clusterrelease.yaml

@@ -41,12 +41,13 @@ enter() {
     git -c safe.directory="$repo" fetch "file://$repo" "$1"
     git merge --ff-only "$2"
   fi
+  export PATH="$PWD/release/install/colima:$PATH"
   export DEMO="$PWD/release/install/colima/demo.sh"
   exec bash -i
 }
 
 guest_tools() {
-  [[ $(uname -sm) == 'Linux aarch64' && $EUID == 0 ]] || die 'Run this phase in the root Bash shell opened by demo.sh shell.'
+  [[ $(uname -sm) == 'Linux aarch64' && $EUID == 0 ]] || die 'Run this phase in the root Bash shell opened by nvke-demo shell.'
   export PATH="$tools/bin:$PATH"
   export CONTAINERD_ADDRESS=/run/containerd-nerdctl/containerd.sock CONTAINERD_NAMESPACE=default
   export BUILDKIT_HOST=unix:///run/buildkit-nerdctl/buildkitd.sock
@@ -149,7 +150,7 @@ prepare_host() {
   fi
   {
     printf 'source %q\n' "$workspace/env.sh"
-    printf 'export PATH=%q:"$PATH"\n' "$repo/cli/bin:$tools/bin"
+    printf 'export PATH=%q:"$PATH"\n' "$repo/cli/bin:$tools/bin:$dir"
     printf 'export DEMO=%q INSTALL_MANIFEST_REF=%q BUNDLE_KEY=%q K8S_VERSION=%q\n' "$dir/demo.sh" "$ref" "$key" "$version"
     printf 'export NVKECTL_NICO_ALLOW_INSECURE_ENDPOINT=1 NVKECTL_NICO_ENDPOINT=http://172.26.0.1:18080 NVKECTL_NICO_ORG_ID=novxwn552ssc\n'
     printf 'BUNDLE_TRUST=('; printf '%q ' "${trust[@]}"; printf ')\n'
