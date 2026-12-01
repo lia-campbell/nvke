@@ -41,8 +41,11 @@ type Component struct {
 	Digest string `yaml:"digest"`
 }
 type Binding struct {
-	From string `yaml:"from"`
-	To   struct {
+	From  string `yaml:"from"`
+	Name  string `yaml:"name,omitempty"`
+	Type  string `yaml:"type,omitempty"`
+	Value any    `yaml:"value,omitempty"`
+	To    struct {
 		Component string `yaml:"component"`
 		Path      string `yaml:"path"`
 	} `yaml:"to"`
@@ -72,11 +75,16 @@ func decode(data []byte, v any) error {
 }
 
 func Load(filename, provider string) (Manifest, error) {
-	var m Manifest
 	b, err := os.ReadFile(filename)
 	if err != nil {
-		return m, err
+		return Manifest{}, err
 	}
+	return parseManifest(b, provider)
+}
+
+func parseManifest(b []byte, provider string) (Manifest, error) {
+	var m Manifest
+	var err error
 	if err = decode(b, &m); err != nil {
 		return m, err
 	}
@@ -91,6 +99,9 @@ func Load(filename, provider string) (Manifest, error) {
 	}
 	if m.ManagementPlane != nil {
 		err = m.ManagementPlane.validate("site", provider)
+	}
+	if err == nil {
+		_, err = m.literalBindings()
 	}
 	return m, err
 }
@@ -123,15 +134,28 @@ func (d Descriptor) validate(role, provider string) error {
 			return fmt.Errorf("invalid chart descriptor for %s/%s", role, name)
 		}
 	}
+	allowed := map[string]string{
+		"spire.global.spire.clusterName":     "clusterName",
+		"spire.global.spire.trustDomain":     "spire.trustDomain",
+		"nvke-controller.spiffe.trustDomain": "spire.trustDomain",
+	}
+	if role == "site" {
+		allowed["nvke-controller.spiffe.spire.serverAddress"] = "site.controlPlaneEndpoint"
+	}
 	seen := map[string]bool{}
 	for _, b := range d.Settings {
 		target := b.To.Component + "." + b.To.Path
-		allowed := map[string]string{"spire.global.spire.clusterName": "clusterName", "spire.global.spire.trustDomain": "spire.trustDomain", "nvke-controller.spiffe.trustDomain": "spire.trustDomain"}
-		if role == "site" {
-			allowed["nvke-controller.spiffe.spire.serverAddress"] = "site.controlPlaneEndpoint"
-		}
 		source, ok := allowed[target]
-		if !ok || b.From != source || seen[target] {
+		if b.From == "constant" {
+			kind, supported := literalTypes[b.To.Path]
+			ok = supported && kind == b.Type && b.To.Component == "nvke-controller" && settingName.MatchString(b.Name)
+			if ok && b.Value != nil && !validLiteral(b) {
+				return fmt.Errorf("%s: invalid %s value for %s", role, b.Type, b.Name)
+			}
+		} else {
+			ok = ok && b.From == source && b.Name == "" && b.Type == "" && b.Value == nil
+		}
+		if !ok || seen[target] {
 			return fmt.Errorf("%s: unsupported or duplicate binding %s -> %s", role, b.From, target)
 		}
 		seen[target] = true

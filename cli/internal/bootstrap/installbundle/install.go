@@ -147,8 +147,10 @@ func (b *Verified) overrides(name string, i Inputs) map[string]any {
 		if binding.To.Component != name {
 			continue
 		}
-		value := i.Site.ClusterName
+		var value any = i.Site.ClusterName
 		switch binding.From {
+		case "constant":
+			value = binding.Value
 		case "spire.trustDomain":
 			value = i.Domain
 		case "site.controlPlaneEndpoint":

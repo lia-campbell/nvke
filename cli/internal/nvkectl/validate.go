@@ -4,12 +4,14 @@
 package nvkectl
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
 
+	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/installbundle"
 	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/sitespec"
 )
 
@@ -23,6 +25,7 @@ func newValidateCmd() *cobra.Command {
 }
 
 type validateSiteSpecOptions struct {
+	trust                       installbundle.Trust
 	siteSpec                    string
 	bootstrapOnly               bool
 	disableMTLS                 bool
@@ -41,6 +44,9 @@ and exits 0 when the file is valid, and reports every problem otherwise. It
 says so when spire.trustDomain is not set, since the bootstrap and the
 controller stack install then both use the default.
 
+For NVKESite, pass --bundle-key to verify the signed install manifest and check all
+release-declared settings. Use bootstrap site --dry-run to verify and render the bundles.
+
 With infra.provider nico, the bootstrap also reads what only its host holds:
 the file NVKECTL_NICO_CREDENTIALS names, the files infra.nico names, the node
 login in NVKECTL_NODE_USER and NVKECTL_NODE_PASSWORD, spire.externalAddress
@@ -55,9 +61,10 @@ a file it passes is one "nvkectl bootstrap site" accepts on this host.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runValidateSiteSpec(cmd.OutOrStdout(), opts)
+			return runValidateSiteSpec(cmd.Context(), cmd.OutOrStdout(), opts)
 		},
 	}
+	bindReleaseTrust(cmd, &opts.trust)
 	cmd.Flags().StringVarP(&opts.siteSpec, "sitespec", "f", "", "Path to the site spec (required)")
 	_ = cmd.MarkFlagRequired("sitespec")
 	cmd.Flags().BoolVar(&opts.bootstrapOnly, "bootstrap-only", false,
@@ -69,10 +76,21 @@ a file it passes is one "nvkectl bootstrap site" accepts on this host.`,
 	return cmd
 }
 
-func runValidateSiteSpec(out io.Writer, opts *validateSiteSpecOptions) error {
+func runValidateSiteSpec(ctx context.Context, out io.Writer, opts *validateSiteSpecOptions) error {
 	spec, err := sitespec.Load(opts.siteSpec, sitespec.WithAllowControlPlaneWithoutVIP(opts.allowControlPlaneWithoutVIP))
 	if err != nil {
 		return err
+	}
+	if spec.Install != nil {
+		manifest, err := readInstallManifest(ctx, spec, "", opts.trust)
+		if err != nil {
+			return err
+		}
+		if err := manifest.ResolveSettings(spec.Install.Settings); err != nil {
+			return err
+		}
+	} else if opts.trust.Key != "" || opts.trust.OfflineKey || len(opts.trust.PlainHTTP) > 0 {
+		return errors.New("bundle trust flags require an NVKESite")
 	}
 	// The checks bootstrap site applies before its dry-run return, so a file
 	// this command passes with --bootstrap-only is one that command accepts.

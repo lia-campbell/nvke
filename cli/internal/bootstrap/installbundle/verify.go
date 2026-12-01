@@ -87,7 +87,7 @@ func Verify(ctx context.Context, stage, role string, d Descriptor, trust Trust) 
 		}
 		fmt.Fprintf(os.Stderr, "WARNING: %s bundle %s is unsigned and unverified\n", role, d.Digest)
 	} else {
-		raw, err = fetchSigned(ctx, role, d, trust)
+		raw, err = fetchSigned(ctx, role, strings.TrimPrefix(d.Location, "oci://"), d.Digest, trust, bundleArtifact)
 		if err != nil {
 			return nil, err
 		}
@@ -102,11 +102,38 @@ func Verify(ctx context.Context, stage, role string, d Descriptor, trust Trust) 
 	return inspect(dir, role, d)
 }
 
-func fetchSigned(ctx context.Context, role string, d Descriptor, trust Trust) ([]byte, error) {
+type artifactFormat struct {
+	artifact, layer string
+	limit           int64
+}
+
+var (
+	bundleArtifact   = artifactFormat{"application/vnd.nvke.install.v1", "application/vnd.nvke.helmfile.v1+gzip", maxBundleSize}
+	manifestArtifact = artifactFormat{"application/vnd.nvke.install.manifest.v1", "application/vnd.nvke.install.manifest.v1+yaml", 1 << 20}
+)
+
+// FetchManifest verifies the immutable OCI subject before reading its release contract.
+func FetchManifest(ctx context.Context, reference, provider string, trust Trust) (Manifest, error) {
+	repository, digest, ok := strings.Cut(strings.TrimPrefix(reference, "oci://"), "@")
+	ref, err := registry.ParseReference(repository)
+	if !strings.HasPrefix(reference, "oci://") || !ok || !sha256Digest.MatchString(digest) || err != nil || ref.Reference != "" {
+		return Manifest{}, errors.New("manifestRef requires oci://repository@sha256:<digest>")
+	}
+	raw, err := fetchSigned(ctx, "install manifest", repository, digest, trust, manifestArtifact)
+	if err != nil {
+		return Manifest{}, err
+	}
+	m, err := parseManifest(raw, provider)
+	if err == nil && (strings.HasPrefix(m.Seed.Location, "file:") || (m.ManagementPlane != nil && strings.HasPrefix(m.ManagementPlane.Location, "file:"))) {
+		return Manifest{}, errors.New("a published manifest requires OCI bundle locations")
+	}
+	return m, err
+}
+
+func fetchSigned(ctx context.Context, role, repository, digest string, trust Trust, format artifactFormat) ([]byte, error) {
 	if trust.Key == "" {
 		return nil, errors.New("OCI bundle requires --bundle-key")
 	}
-	repository := strings.TrimPrefix(d.Location, "oci://")
 	ref, err := registry.ParseReference(repository)
 	if err != nil {
 		return nil, err
@@ -118,7 +145,7 @@ func fetchSigned(ctx context.Context, role string, d Descriptor, trust Trust) ([
 	if slices.Contains(trust.PlainHTTP, ref.Registry) {
 		args = append(args, "--allow-insecure-registry")
 	}
-	cmd := exec.CommandContext(ctx, "cosign", append(args, repository+"@"+d.Digest)...)
+	cmd := exec.CommandContext(ctx, "cosign", append(args, repository+"@"+digest)...)
 	cmd.Stderr = os.Stderr
 	if err = cmd.Run(); err != nil {
 		return nil, fmt.Errorf("verify %s signature: %w", role, err)
@@ -127,11 +154,11 @@ func fetchSigned(ctx context.Context, role string, d Descriptor, trust Trust) ([
 	if err != nil {
 		return nil, err
 	}
-	desc, err := repo.Resolve(ctx, d.Digest)
+	desc, err := repo.Resolve(ctx, digest)
 	if err != nil {
 		return nil, err
 	}
-	if desc.Digest.String() != d.Digest || desc.Size > 1<<20 || desc.Size < 1 {
+	if desc.Digest.String() != digest || desc.Size > 1<<20 || desc.Size < 1 {
 		return nil, errors.New("invalid OCI subject")
 	}
 	raw, err := content.FetchAll(ctx, repo, desc)
@@ -142,12 +169,12 @@ func fetchSigned(ctx context.Context, role string, d Descriptor, trust Trust) ([
 	if err = json.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
-	if m.ArtifactType != "application/vnd.nvke.install.v1" || len(m.Layers) != 1 {
+	if m.ArtifactType != format.artifact || len(m.Layers) != 1 {
 		return nil, errors.New("expected an NVKE install artifact with one layer")
 	}
 	layer := m.Layers[0]
-	if layer.MediaType != "application/vnd.nvke.helmfile.v1+gzip" || layer.Size < 1 || layer.Size > maxBundleSize || !sha256Digest.MatchString(layer.Digest.String()) {
-		return nil, errors.New("invalid Helmfile layer")
+	if layer.MediaType != format.layer || layer.Size < 1 || layer.Size > format.limit || !sha256Digest.MatchString(layer.Digest.String()) {
+		return nil, fmt.Errorf("invalid %s layer", role)
 	}
 	return content.FetchAll(ctx, repo, layer)
 }

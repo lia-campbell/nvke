@@ -43,6 +43,22 @@ class ManifestTests(unittest.TestCase):
         del manifest["managementPlane"]["components"]["capnico"]
         self.assertFalse(validator.is_valid(manifest))
 
+    def test_manifest_literal_contract(self):
+        root = pathlib.Path(__file__).parent
+        manifest = yaml.safe_load((root / "testdata/published-install-manifest.yaml").read_bytes())
+        schema = Draft202012Validator(yaml.safe_load((root / "manifest.schema.yaml").read_bytes()))
+        binding, = [item for item in manifest["managementPlane"]["installTimeSettings"]
+                    if item["from"] == "constant"]
+        self.assertNotIn("value", binding)
+        for value, valid in [(None, True), ("250m", True), (False, False),
+                             ({"image": "other"}, False), (["250m"], False)]:
+            with self.subTest(value=value):
+                binding["value"] = value
+                self.assertEqual(schema.is_valid(manifest), valid)
+        binding["value"] = "250m"
+        binding["to"]["path"] = "image.repository"
+        self.assertFalse(schema.is_valid(manifest))
+
     def test_prepare_preserves_aicr_vendored_chart_and_settings(self):
         with tempfile.TemporaryDirectory() as work:
             root = pathlib.Path(work) / "input"

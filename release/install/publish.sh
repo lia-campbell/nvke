@@ -54,5 +54,15 @@ for role, field in (("seed", "seed"), ("site", "managementPlane")):
 del manifest["managementPlane"]
 (stage / "seed-only.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
 PY
+for variant in install-manifest seed-only; do
+  repository="$registry/$variant"
+  oras push "${transport[@]}" --format json "$repository:$NVKE_INSTALL_TAG" \
+    --artifact-type application/vnd.nvke.install.manifest.v1 \
+    "$variant.yaml:application/vnd.nvke.install.manifest.v1+yaml" > "$variant.json"
+  digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' "$variant.json")
+  cosign sign "${signing[@]}" "$repository@$digest"
+  printf 'oci://%s@%s\n' "$repository" "$digest" > "$variant.ref"
+done
+mv "$stage/install-manifest.ref" "$stage/seed-only.ref" "$dest/"
 mv "$stage/seed-only.yaml" "$dest/seed-only.yaml"
 mv "$stage/install-manifest.yaml" "$dest/install-manifest.yaml"

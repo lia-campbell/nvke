@@ -9,5 +9,9 @@ common:
   - from: spire.trustDomain
     to: {component: nvke-controller, path: spiffe.trustDomain}
 site:
+  - from: constant
+    name: controllerCPURequest
+    type: quantity
+    to: {component: nvke-controller, path: resources.requests.cpu}
   - from: site.controlPlaneEndpoint
     to: {component: nvke-controller, path: spiffe.spire.serverAddress}

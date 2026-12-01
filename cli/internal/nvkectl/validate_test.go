@@ -153,12 +153,12 @@ func TestValidateSiteSpec_NicoNeedsTheSpireAddressUnlessMTLSIsOff(t *testing.T) 
 	}
 
 	var out strings.Builder
-	err = runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
+	err = runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
 	if err == nil || !strings.Contains(err.Error(), "spire.externalAddress is required") || out.Len() != 0 {
 		t.Fatalf("with mTLS: err = %v, stdout %q; want the address refused in the error and nothing on stdout", err, out.String())
 	}
 	out.Reset()
-	if err := runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true, disableMTLS: true}); err != nil {
+	if err := runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true, disableMTLS: true}); err != nil {
 		t.Fatalf("with --disable-mtls: %v\n%s", err, out.String())
 	}
 }
@@ -186,7 +186,7 @@ func TestValidateSiteSpec_NicoOneNodeWithoutVIP(t *testing.T) {
 	const warning = "warning: cluster.controlPlaneVIP is not set"
 	for _, bootstrapOnly := range []bool{false, true} {
 		var out strings.Builder
-		err := runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: bootstrapOnly})
+		err := runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: bootstrapOnly})
 		if got := out.String(); err != nil || !strings.Contains(got, warning) || !strings.HasSuffix(got, "valid\n") {
 			t.Errorf("bootstrapOnly=%v: err = %v, output %q; want it valid with %q", bootstrapOnly, err, got, warning)
 		}
@@ -212,7 +212,7 @@ func TestValidateSiteSpec_ReportsBootstrapProblemsTogether(t *testing.T) {
 	t.Setenv("NVKECTL_NICO_CREDENTIALS", "")
 
 	var out strings.Builder
-	err = runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
+	err = runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
 	if err == nil {
 		t.Fatalf("--bootstrap-only passed:\n%s", out.String())
 	}
@@ -280,7 +280,7 @@ func TestValidateSiteSpec_NicoExampleWithTheDocumentedReleases(t *testing.T) {
 	}
 
 	var out strings.Builder
-	if err := runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true}); err != nil {
+	if err := runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true}); err != nil {
 		t.Fatalf("the documented releases failed the bootstrap check: %v\n%s", err, out.String())
 	}
 	for name, want := range requests {
@@ -300,7 +300,7 @@ func TestValidateSiteSpec_NicoExampleWithTheDocumentedReleases(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: requestsSpec, bootstrapOnly: true}); err == nil ||
+	if err := runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: requestsSpec, bootstrapOnly: true}); err == nil ||
 		!strings.Contains(err.Error(), "without apiVersion and kind") {
 		t.Errorf("releases/ of request documents: err = %v, output %q; want them refused", err, out.String())
 	}
@@ -321,7 +321,7 @@ func TestValidateSiteSpec_BootstrapFilesAreCheckedInTheBootstrapSection(t *testi
 	t.Setenv("NVKECTL_NICO_CREDENTIALS", "")
 	t.Setenv("NVKECTL_NODE_USER", "")
 	var out strings.Builder
-	err = runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
+	err = runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
 	if err == nil || !strings.Contains(err.Error(), "NVKECTL_NICO_CREDENTIALS must name") || !strings.Contains(err.Error(), "NVKECTL_NODE_USER is not set") || out.Len() != 0 {
 		t.Fatalf("err = %v, stdout %q; want the credentials variable and the missing files in the error", err, out.String())
 	}
@@ -344,7 +344,7 @@ func TestValidateSiteSpec_NicoSpecIsValidWithoutBootstrapInputs(t *testing.T) {
 	t.Setenv("NVKECTL_NODE_USER", "")
 
 	var out strings.Builder
-	if err := runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path}); err != nil {
+	if err := runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path}); err != nil {
 		t.Fatalf("validate: %v\n%s", err, out.String())
 	}
 	if got := out.String(); !strings.HasSuffix(got, "valid\n") || !strings.Contains(got, "bootstrap: not ready for nvkectl bootstrap site on this host") {
@@ -352,7 +352,7 @@ func TestValidateSiteSpec_NicoSpecIsValidWithoutBootstrapInputs(t *testing.T) {
 	}
 
 	out.Reset()
-	err := runValidateSiteSpec(&out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
+	err := runValidateSiteSpec(t.Context(), &out, &validateSiteSpecOptions{siteSpec: path, bootstrapOnly: true})
 	if err == nil || out.Len() != 0 {
 		t.Fatalf("--bootstrap-only: err = %v, output %q; want it to fail without the inputs", err, out.String())
 	}

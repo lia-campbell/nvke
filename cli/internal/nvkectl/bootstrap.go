@@ -59,9 +59,7 @@ func newBootstrapCmd() *cobra.Command {
 type bootstrapSiteOptions struct {
 	installManifest   string
 	resumeSiteBundle  bool
-	bundleKey         string
-	bundlePlainHTTP   []string
-	bundleOfflineKey  bool
+	releaseTrust      installbundle.Trust
 	allowLocalBundles bool
 	siteSpec          string
 	dryRun            bool
@@ -212,13 +210,11 @@ site spec file format.`,
 	}
 
 	cmd.Flags().BoolVar(&opts.resumeSiteBundle, "resume-site-bundle", false, "Retry the verified site bundle on the previously bootstrapped site")
-	cmd.Flags().StringVar(&opts.installManifest, "install-manifest", "", "Path to the NVKE install manifest containing signed seed and optional site bundles")
+	cmd.Flags().StringVar(&opts.installManifest, "install-manifest", "", "Local NVKEInstallManifest for legacy site specs. NVKESite supplies spec.install.manifestRef instead")
 	cmd.Flags().BoolVar(&opts.allowLocalBundles, "allow-unsigned-local-bundles", false, "Allow digest-checked unsigned file bundles for local development")
-	cmd.Flags().StringSliceVar(&opts.bundlePlainHTTP, "bundle-plain-http", nil, "Allow HTTP for these OCI registry hosts")
-	cmd.Flags().BoolVar(&opts.bundleOfflineKey, "bundle-offline-key", false, "Verify the bundle signature using the supplied key without a transparency log (private registry)")
-	cmd.Flags().StringVar(&opts.bundleKey, "bundle-key", "", "Operator trusted cosign public key")
+	bindReleaseTrust(cmd, &opts.releaseTrust)
 	cmd.Flags().StringVarP(&opts.siteSpec, "sitespec", "f", "",
-		"Path to the site spec YAML file (required)")
+		"Path to the NVKESite or legacy site spec YAML file (required)")
 	_ = cmd.MarkFlagRequired("sitespec")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false,
 		"Load and validate the site spec and print it, but do not dispatch any workflow")
@@ -358,24 +354,32 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		return err
 	}
 
-	if opts.resumeSiteBundle && opts.installManifest == "" {
-		return errors.New("--resume-site-bundle requires --install-manifest")
+	hasManifest := opts.installManifest != "" || inv.Install != nil
+	if opts.resumeSiteBundle && !hasManifest {
+		return errors.New("--resume-site-bundle requires an install manifest")
 	}
 	var seedBundle, siteBundle *installbundle.Verified
 	var manifest installbundle.Manifest
 	var inputs installbundle.Inputs
-	if opts.installManifest != "" {
+	if hasManifest {
 		if opts.disableMTLS {
 			return errors.New("manifest seed profile requires SPIFFE mTLS")
 		}
-		if (!opts.allowLocalBundles && opts.bundleKey == "") || opts.release != "" || opts.controllerImage != "" || opts.provisionedProviderImage != "" {
+		if (!opts.allowLocalBundles && opts.releaseTrust.Key == "") || opts.release != "" || opts.controllerImage != "" || opts.provisionedProviderImage != "" {
 			return errors.New("install manifest requires --bundle-key and is incompatible with legacy image selectors")
 		}
-		provider := "provisioned"
-		if inv.IsNico() {
-			provider = "nico"
+		trust := opts.releaseTrust
+		trust.AllowLocal = opts.allowLocalBundles
+		trust.ManifestDir = filepath.Dir(opts.installManifest)
+		manifest, err = readInstallManifest(ctx, inv, opts.installManifest, trust)
+		if err != nil {
+			return err
 		}
-		manifest, err = installbundle.Load(opts.installManifest, provider)
+		var settings []sitespec.InstallSetting
+		if inv.Install != nil {
+			settings = inv.Install.Settings
+		}
+		err = manifest.ResolveSettings(settings)
 		if err != nil {
 			return err
 		}
@@ -391,7 +395,6 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 			return err
 		}
 		defer os.RemoveAll(stage)
-		trust := installbundle.Trust{Key: opts.bundleKey, PlainHTTP: opts.bundlePlainHTTP, AllowLocal: opts.allowLocalBundles, ManifestDir: filepath.Dir(opts.installManifest), OfflineKey: opts.bundleOfflineKey}
 		seedBundle, err = installbundle.Verify(ctx, stage, "seed", manifest.Seed, trust)
 		if err != nil {
 			return fmt.Errorf("seed preflight: %w", err)
@@ -409,7 +412,7 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 				}
 			}
 		}
-	} else if opts.allowLocalBundles || opts.bundleKey != "" || opts.bundleOfflineKey || len(opts.bundlePlainHTTP) > 0 {
+	} else if opts.allowLocalBundles || opts.releaseTrust.Key != "" || opts.releaseTrust.OfflineKey || len(opts.releaseTrust.PlainHTTP) > 0 {
 		return errors.New("bundle trust flags require --install-manifest")
 	}
 

@@ -1,6 +1,3 @@
-# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
-# SPDX-License-Identifier: Apache-2.0
-
 apiVersion: nvke.nvidia.com/v1alpha1
 kind: NVKEInstallManifest
 metadata:
@@ -8,12 +5,12 @@ metadata:
 siteNodeProvider: provisioned
 seed:
   deploymentTool: helmfile
-  location: oci://172.26.0.1:5123/nvke/install-seed
-  digest: sha256:5c57fe5b319e8bc1ce697d9f1254832847eb6c875ca954376d6ca191cdbbf5b3
+  location: oci://172.26.0.1:5123/nvke/site-contract/install-seed
+  digest: sha256:a94944ecae8919a238d4a660c31b509681f3ddb42d6f4f23a8ba12348d5b8780
   components:
     cert-manager:
       chart: ./charts/cert-manager.tgz
-      digest: sha256:9bde490eb12d9be965f6a56dd901ef7e12bc90f61f303a0907ba73873e993bf5
+      digest: sha256:63e59382fea2252c6c0d826aa2d6941cd8c641925a8b6c2d193a08e611d18969
     postgres:
       chart: ./charts/postgres.tgz
       digest: sha256:67f3bd52528d4259c8dae70565c6ef095c51977a30af79414c11c913eb88c593
@@ -22,31 +19,31 @@ seed:
       digest: sha256:ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
     capi-core:
       chart: ./charts/capi-core.tgz
-      digest: sha256:9a67f3dcb5230a7e52f6dd74954f892f9dcb3f364a64ae42d47c0eb03e120f57
+      digest: sha256:2538bacf94721d7898b2b0240fc4eab9e955beedbf100a9a57d0af143cb0a03b
     spire:
       chart: ./charts/spire.tgz
       digest: sha256:7c32126bb1909076cdf9fd0419dbf9e5b012f152bb09a96a4259917d70581fac
     spire-post:
       chart: ./charts/spire-post.tgz
-      digest: sha256:cc7e9edd2dc69a42b85278f805607c64f0c0f0c7067d1f091044eaf45b75e4a5
+      digest: sha256:45dc0f8b4c77ea9a0f9603ed41ac7b831fb6db3cf037cb18f8ab16616ba6e5e8
     temporal:
       chart: ./charts/temporal.tgz
       digest: sha256:14a8efe1cc92c91befac151db91f20f9a13962788e9d710c86655add6d966d37
     capi-bootstrap:
       chart: ./charts/capi-bootstrap.tgz
-      digest: sha256:3e2f472ef9742b50054b7405664f6ad1f27b28d8dd7d313fd06601c2849545e3
+      digest: sha256:308dd0ef232ac254895a2c1a10ebe0a2974f7829e7f73eccdf098830670a558a
     capi-control-plane:
       chart: ./charts/capi-control-plane.tgz
-      digest: sha256:5864404aefb0d64e38c6d7bc3d89d99220a82547dcc960c1d8978bee08f79522
+      digest: sha256:6d650e852e5b83bf8dac9bf1612fb48002e7867eed559a05ee32977cf2a42d72
     provisioned-provider:
       chart: ./charts/provisioned-provider.tgz
-      digest: sha256:59d1dd2dd60ebf6c0f78e1f55623001fc0e9683f92bbb7751be08326f987e3e4
+      digest: sha256:e7bc195c57a096e804b79ccd670839885ee96ec7ea3582c7d3a476660bb1501f
     nvke-controller:
       chart: ./charts/nvke-controller.tgz
       digest: sha256:31de84e131aa420f36eee67cc98a1b5f341f5765bb39ae26b2b69e981eba1a09
     nvke-controller-post:
       chart: ./charts/nvke-controller-post.tgz
-      digest: sha256:9f28c9056ed5668a22586122bcc61f810c5f410bd1b558f012121554a3f1b999
+      digest: sha256:91b1d4808b030f078270a027107a46151d6b60042209a8c890318b6c76dd08be
   installTimeSettings:
   - from: clusterName
     to:
@@ -62,15 +59,15 @@ seed:
       path: spiffe.trustDomain
 managementPlane:
   deploymentTool: helmfile
-  location: oci://172.26.0.1:5123/nvke/install-site
-  digest: sha256:0447127858bb3184f64ceea4df0899ba34140beff5c7723ac9905e2797856b20
+  location: oci://172.26.0.1:5123/nvke/site-contract/install-site
+  digest: sha256:65d835d5a16a58631c791c6bd473c74e9cf2f20185de79310f1e11771f9fc022
   components:
     cert-manager:
       chart: ./charts/cert-manager.tgz
-      digest: sha256:018de6ca7900c17b3b8feee30fcb4a1d838cc158e0caf2edc55606da854f6618
+      digest: sha256:63e59382fea2252c6c0d826aa2d6941cd8c641925a8b6c2d193a08e611d18969
     lab-storage:
       chart: ./charts/lab-storage.tgz
-      digest: sha256:bf0195c0caddb5dd4fbe4a6d711b9cba5e8932c24eee0d75d141b26977bb73f8
+      digest: sha256:02aaa67c95d01979c18a83b17f1df95bad7eaed82777c7605d54edfcf0d04e00
     postgres:
       chart: ./charts/postgres.tgz
       digest: sha256:67f3bd52528d4259c8dae70565c6ef095c51977a30af79414c11c913eb88c593
@@ -79,25 +76,25 @@ managementPlane:
       digest: sha256:ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
     capi-core:
       chart: ./charts/capi-core.tgz
-      digest: sha256:15b2b1590ad91075efddc626d9c3a4f59e656b1b7800cccc9a4a6dd0a9cc3f0f
+      digest: sha256:3e260ca692fdd3915c87fc56caab9a4af54e141237144edf667a413d19583133
     spire:
       chart: ./charts/spire.tgz
       digest: sha256:7c32126bb1909076cdf9fd0419dbf9e5b012f152bb09a96a4259917d70581fac
     spire-post:
       chart: ./charts/spire-post.tgz
-      digest: sha256:0b987f4aa3e7a495557ac796205e2acf79722e000aa339c2fb0ff5df153ef5de
+      digest: sha256:5333e24863d243682e28add0479736607d3cb274629ed0d2eb6245061e56332b
     temporal:
       chart: ./charts/temporal.tgz
       digest: sha256:14a8efe1cc92c91befac151db91f20f9a13962788e9d710c86655add6d966d37
     capi-bootstrap:
       chart: ./charts/capi-bootstrap.tgz
-      digest: sha256:13259630c30f9c8fc72bbc85bcb8356fdd5c56ed02b801b0ace21cec00a8ca7a
+      digest: sha256:bb318cf5b044c068469bd4865b1fd46afbfe18c237473204caf98ca37bca76c7
     capi-control-plane:
       chart: ./charts/capi-control-plane.tgz
-      digest: sha256:f7519eb2d6f61e08def439770a259ab52ba1326cae893f6dffadf0aaa140a419
+      digest: sha256:0a35cf78721d7387c75fd0becd6edae3f1d5c0003d2a98a8ebdca8c6998a1e24
     capnico:
       chart: ./charts/capnico.tgz
-      digest: sha256:4b362b006e98351e8a66464210587543210ffaf7a58fd200285c1b3f26b0b6b2
+      digest: sha256:e9daf0bd95485b170e9616a550c73a2c1be80e7da7778b49d841bd36534cdb7e
     nvke-controller:
       chart: ./charts/nvke-controller.tgz
       digest: sha256:31de84e131aa420f36eee67cc98a1b5f341f5765bb39ae26b2b69e981eba1a09
@@ -114,6 +111,12 @@ managementPlane:
     to:
       component: nvke-controller
       path: spiffe.trustDomain
+  - from: constant
+    name: controllerCPURequest
+    type: quantity
+    to:
+      component: nvke-controller
+      path: resources.requests.cpu
   - from: site.controlPlaneEndpoint
     to:
       component: nvke-controller
