@@ -74,7 +74,7 @@ nvkectl bootstrap site [flags]
       --allow-control-plane-without-vip[=true|false]   Permit a multi-node control plane without a VIP and enable the override in the temporary NVKE controller. Development only; replacing the initializing node can break API access.
       --allow-unsigned-local-bundles[=true|false]      Allow digest-checked unsigned file bundles for local development
       --arch string                                    Architecture of the release artifact to use, linux/amd64 or linux/arm64; default: the bootstrap host's, since the bootstrap CAPNICo runs in its Kind cluster. Only with --release.
-      --bundle-key string                              Trusted cosign public key for the install manifest and bundles
+      --bundle-key string                              Trusted cosign public key for OCI role bundles and OCI install manifests
       --bundle-offline-key[=true|false]                Verify signatures using the supplied key without a transparency log (private registry)
       --bundle-plain-http strings                      Allow HTTP for these OCI registry hosts
       --diagnostics-dir string                         Directory a failed bootstrap writes cluster diagnostics to before tearing the cluster down. With --verbose a successful bootstrap writes them too. Overrides NVKECTL_BOOTSTRAP_DIAGNOSTICS_DIR. (default "cluster-diagnostics")

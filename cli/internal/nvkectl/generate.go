@@ -44,8 +44,9 @@ func newGenerateSiteSpecCmd() *cobra.Command {
 		Long: `Write a complete site spec for "nvkectl bootstrap site" to standard output.
 
 The hosts come from a CSV so a real site can be described without repeating a
-flag per machine. With --install-manifest, supply a signed, digest-pinned OCI reference and
---bundle-key to generate an NVKESite. Fill in any null values under
+flag per machine. With --install-manifest, supply a signed OCI reference and --bundle-key, or a file:./path@sha256:<digest>
+for an export already verified under your Release policy. Keep the file relative to the
+generated NVKESite. Fill in any null values under
 spec.install.settings before validating or bootstrapping the site.
 
 The CSV needs a header naming its columns, in any order. name and ip are
@@ -80,7 +81,7 @@ carries a value nobody typed.`,
 	}
 
 	bindReleaseTrust(cmd, &opts.trust)
-	cmd.Flags().StringVar(&opts.manifest, "install-manifest", "", "Digest-pinned OCI NVKEInstallManifest to select for this site")
+	cmd.Flags().StringVar(&opts.manifest, "install-manifest", "", "Digest-pinned OCI manifest or verified file:./path@sha256:<digest> for this site")
 	cmd.Flags().StringVar(&opts.nodes, "nodes", "",
 		"Path to the node CSV, or '-' to read standard input (required)")
 	_ = cmd.MarkFlagRequired("nodes")

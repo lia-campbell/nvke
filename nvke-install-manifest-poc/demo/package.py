@@ -3,7 +3,6 @@
 
 """Package AICR Helmfile outputs using chart archives verified against the lab inventory."""
 import argparse
-import copy
 import hashlib
 import json
 from pathlib import Path
@@ -53,7 +52,7 @@ def fetch_chart(name):
 # The controller and PostgreSQL charts come from this checkout.
 archives = {name: fetch_chart(name) for name in ("temporal", "spire", "spire-crds")}
 manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name": "colima"}, siteNodeProvider="provisioned")
-settings = yaml.safe_load((producer / "config/settings.yaml").read_bytes())
+template = yaml.safe_load((demo / "exports/colima-full.yaml").read_bytes())["template"]
 for role, field in (("seed", "seed"), ("site", "managementPlane")):
     components = {}
     src = out / role
@@ -106,7 +105,7 @@ for role, field in (("seed", "seed"), ("site", "managementPlane")):
                         archive, = Path(packed).glob("*.tgz")
                         shutil.copyfile(archive, target)
                     release["chart"] = "./charts/" + target.name
-                components[name] = {"chart":release["chart"], "digest":digest((stage / release["chart"]).read_bytes())}
+                components[name] = {"chart": release["chart"]}
             write_yaml(stage / level.name, state)
         archive = out / (role + ".tar.gz")
         with tarfile.open(archive, "w:gz") as tar:
@@ -118,6 +117,6 @@ for role, field in (("seed", "seed"), ("site", "managementPlane")):
             "location": "file:./" + archive.name,
             "digest": digest(archive.read_bytes()),
             "components": components,
-            "installTimeSettings": copy.deepcopy(settings["common"] + settings.get(role, [])),
+            "installTimeSettings": template[field]["installTimeSettings"],
         }
 write_yaml(out / "install-manifest.yaml", manifest)

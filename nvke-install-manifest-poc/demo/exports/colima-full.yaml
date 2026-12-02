@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: nvkr.dev/release-export/v1
+kind: ReleaseExport
+name: nvke-colima-full
+schema:
+  pin: nvke-install-schema
+output:
+  format: yaml
+template:
+  apiVersion: nvke.nvidia.com/v1alpha1
+  kind: NVKEInstallManifest
+  metadata:
+    name: nvke
+  siteNodeProvider: provisioned
+  seed:
+    deploymentTool: helmfile
+    location: {$from: /outputs/nvke-seed-bundle/ociURL}
+    digest: {$from: /outputs/nvke-seed-bundle/digest}
+    components:
+      cert-manager: {chart: ./charts/cert-manager.tgz}
+      postgres: {chart: ./charts/postgres.tgz}
+      spire-crds: {chart: ./charts/spire-crds.tgz}
+      capi-core: {chart: ./charts/capi-core.tgz}
+      spire: {chart: ./charts/spire.tgz}
+      spire-post: {chart: ./charts/spire-post.tgz}
+      temporal: {chart: ./charts/temporal.tgz}
+      capi-bootstrap: {chart: ./charts/capi-bootstrap.tgz}
+      capi-control-plane: {chart: ./charts/capi-control-plane.tgz}
+      provisioned-provider: {chart: ./charts/provisioned-provider.tgz}
+      nvke-controller: {chart: ./charts/nvke-controller.tgz}
+      nvke-controller-post: {chart: ./charts/nvke-controller-post.tgz}
+    installTimeSettings:
+    - from: clusterName
+      to:
+        component: spire
+        path: global.spire.clusterName
+    - from: spire.trustDomain
+      to:
+        component: spire
+        path: global.spire.trustDomain
+    - from: spire.trustDomain
+      to:
+        component: nvke-controller
+        path: spiffe.trustDomain
+  managementPlane:
+    deploymentTool: helmfile
+    location: {$from: /outputs/nvke-site-bundle/ociURL}
+    digest: {$from: /outputs/nvke-site-bundle/digest}
+    components:
+      cert-manager: {chart: ./charts/cert-manager.tgz}
+      lab-storage: {chart: ./charts/lab-storage.tgz}
+      postgres: {chart: ./charts/postgres.tgz}
+      spire-crds: {chart: ./charts/spire-crds.tgz}
+      capi-core: {chart: ./charts/capi-core.tgz}
+      spire: {chart: ./charts/spire.tgz}
+      spire-post: {chart: ./charts/spire-post.tgz}
+      temporal: {chart: ./charts/temporal.tgz}
+      capi-bootstrap: {chart: ./charts/capi-bootstrap.tgz}
+      capi-control-plane: {chart: ./charts/capi-control-plane.tgz}
+      capnico: {chart: ./charts/capnico.tgz}
+      nvke-controller: {chart: ./charts/nvke-controller.tgz}
+    installTimeSettings:
+    - from: clusterName
+      to:
+        component: spire
+        path: global.spire.clusterName
+    - from: spire.trustDomain
+      to:
+        component: spire
+        path: global.spire.trustDomain
+    - from: spire.trustDomain
+      to:
+        component: nvke-controller
+        path: spiffe.trustDomain
+    - from: constant
+      name: controllerCPURequest
+      type: quantity
+      default: 250m
+      to:
+        component: nvke-controller
+        path: resources.requests.cpu
+    - from: site.controlPlaneEndpoint
+      to:
+        component: nvke-controller
+        path: spiffe.spire.serverAddress

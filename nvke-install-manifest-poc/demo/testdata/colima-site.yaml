@@ -15,13 +15,13 @@ spec:
     nodes:
       - name: "node1"
         ip: "172.26.0.10"
-        tpmEkThumbprint: "fcd5cc218600e376d49ca30f6e78bd79c705a2b25b010bb5564311a34c6fccd5"
+        tpmEkThumbprint: "c19764f1ed594749cc2bea71aee44aed45a9cf5aa2653c150e142089376381be"
       - name: "node2"
         ip: "172.26.0.11"
-        tpmEkThumbprint: "e2c154970a0001fd527dbb0d94243bed64350395088a4446bbf3f8f4b31266b8"
+        tpmEkThumbprint: "0263e61b62b7f366c2e27b1161a0706ded446660da47bd2e72d3574ed5cae7d0"
       - name: "node3"
         ip: "172.26.0.12"
-        tpmEkThumbprint: "d29fbe88a7b6c419723fffc6715374097c5a58388aa8c94b3e74b2ebbeee6754"
+        tpmEkThumbprint: "4048c0d4c007856f05244cbae74a697a6ca6c3bbfb0b46ba58338f10fd21d536"
     # Kubernetes version to install — plain semantic version, no leading "v".
     k8sVersion: "1.34.8"
     # CNI plugin. New management clusters use "ovn-kubernetes".
@@ -53,7 +53,7 @@ spec:
   spire:
     upstreamCA: true
   install:
-    manifestRef: oci://172.26.0.1:5123/nvke/install-manifest@sha256:74a723e339625693587e44d88d2526e2eafc4ab37eccac0645bf18ab802cc834
+    manifestRef: file:./install-manifest.yaml@sha256:2dac957516bdb9bda439d36b430f86ede654317e57513da565520d268ce1d3f8
     settings:
       - name: controllerCPURequest
         value: 250m

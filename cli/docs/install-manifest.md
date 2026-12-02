@@ -13,6 +13,21 @@ nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub --dry-run
 nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub
 ```
 
+### Using an ADR-33 file export
+
+The proposed hosted flow uses `nvkr release verify` under the operator’s trust policy, followed by `nvkr release export verify` for the same Release, expected signer and issuer. Use the successful verifier’s output as the input to generation. From the directory where you will save `site.yaml`, the handoff would look like this once NVKR provides the export verifier:
+
+```bash
+nvkr release export verify --reference "$RELEASE_REF" --identity "$IDENTITY" --issuer "$ISSUER" \
+  --file downloaded.yaml --bundle downloaded.sigstore.json --out install-manifest.yaml
+digest=$(sha256sum install-manifest.yaml | cut -d' ' -f1)
+export INSTALL_MANIFEST_REF="file:./install-manifest.yaml@sha256:$digest"
+```
+
+Generate and bootstrap using the commands above. Keep the verified file beside the site, and archive it with the verification bundle. Generation resolves relative file references from the working directory. Validation, bootstrap and retry resolve them relative to the site file and check the exact bytes against the pin. The file pin protects the verified handoff from later edits. Signer and Release authorization happen in the preceding NVKR verification steps. The public key passed to `nvkectl` authenticates the role bundles in this POC.
+
+### Install-time settings
+
 NVKR declares each literal in the role’s `installTimeSettings`. The Colima release supplies a default for the management-plane NVKE controller’s CPU request.
 
 ```yaml
@@ -33,11 +48,11 @@ settings:
 
 Bootstrap uses the site’s `value` when the entry is present and the release’s `default` when the entry is omitted. If NVKR omits the default, generation emits `value: null` and the operator must fill it before bootstrap. Preflight rejects an explicit null site value even when the release has a default. Fixed settings that operators never tune belong in the bundle’s Helm values.
 
-The legacy two-file command accepts `--install-manifest ./install-manifest.yaml` with each required literal supplied as a `default` in that local file. For a local file from the earlier POC, rename a binding’s `value` to `default`. The single-file flow keeps the signed release bytes intact and checks the manifest signature again at bootstrap.
+The legacy two-file command accepts `--install-manifest ./install-manifest.yaml` with each required literal supplied as a `default` in that local file. For a local file from the earlier POC, rename a binding’s `value` to `default`. With an OCI manifest reference, bootstrap verifies the manifest’s OCI signature again. With a verified file reference, it rechecks the pinned file bytes. Both paths verify the signed OCI bundles.
 
 Literal destinations on the NVKE controller chart support positive Kubernetes quantities for CPU and memory requests, a boolean for `serviceMonitor.enabled`, a number from 0 to 1 for `nodeAgent.readiness.jitter`, and a service name for `tracing.serviceName`. Names must be unique across roles. A chart destination can have one binding per role.
 
-Preflight verifies every named OCI subject, unpacks its sole Helmfile layer and renders the charts with the site's settings before creating the temporary kind cluster. Each descriptor maps every reachable Helm release to a vendored chart path and SHA-256 digest. Required releases include cert-manager, CAPI core and kubeadm, PostgreSQL, Temporal, SPIRE and NVKE. A provisioned seed requires the provisioned provider. A NICo seed and the site require CAPNICo. The CLI checks that each required chart renders its expected workload or CRD. For a bundle containing CAPNICo, it also checks that the rendered NVKE controller configuration enables the NICo controllers and selects the NICo infrastructure provider. These controllers publish the tenant machines’ TPM endorsement keys for SPIRE attestation. The [schema](../schemas/v1alpha1/install-manifest.schema.yaml) and [signed lab example](../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml) show the on-disk format.
+Preflight verifies every named OCI subject, unpacks its sole Helmfile layer and renders the charts with the site's settings before creating the temporary kind cluster. Each descriptor pins its whole bundle by OCI manifest digest and maps each reachable Helm release to a vendored chart path. The package builder verifies each chart archive against the Release inventory before publication. The CLI continues to enforce chart digests if supplied by an older manifest. Required releases include cert-manager, CAPI core and kubeadm, PostgreSQL, Temporal, SPIRE and NVKE. A provisioned seed requires the provisioned provider. A NICo seed and the site require CAPNICo. The CLI checks that each required chart renders its expected workload or CRD. For a bundle containing CAPNICo, it also checks that the rendered NVKE controller configuration enables the NICo controllers and selects the NICo infrastructure provider. These controllers publish the tenant machines’ TPM endorsement keys for SPIRE attestation. The [schema](../schemas/v1alpha1/install-manifest.schema.yaml) and [signed lab example](../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml) show the on-disk format.
 
 The CLI creates credential Secrets on the target before the corresponding workloads start. PostgreSQL and Temporal share a database password through separate Secrets in their own namespaces. NVKE receives a connection string, and CAPNICo and the tenant controller receive their own credentials. The site spec supplies the effective trust domain and cluster name. The SPIRE settings also use the configured upstream CA and the provisioned seed's TPM endorsement-key hashes. A site controller can bind its advertised SPIRE address to `site.controlPlaneEndpoint`. The CLI uses the control-plane VIP, the single provisioned node, or the resolved site kubeconfig endpoint when NICo allocates that node. All cluster nodes need pull access to the workload image registries. Registry credentials used by the host to fetch the bundle apply to the host only.
 

@@ -1,0 +1,10 @@
+{
+  "nvke-seed-bundle": {
+    "ociURL": "oci://172.26.0.1:5123/nvke/install-seed",
+    "digest": "sha256:0855c957525cbd3e2c708d586634477ccb80cbc45145a7117a0b6ac034fe90e3"
+  },
+  "nvke-site-bundle": {
+    "ociURL": "oci://172.26.0.1:5123/nvke/install-site",
+    "digest": "sha256:56983510bde6ba403022b950defef3548cc0fb1ef98a1a69e79f3d83d35a0533"
+  }
+}

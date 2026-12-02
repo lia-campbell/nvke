@@ -15,6 +15,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 import assemble
+import export_preview
 
 
 class ManifestTests(unittest.TestCase):
@@ -28,10 +29,6 @@ class ManifestTests(unittest.TestCase):
                              for token in yaml.scan(published)))
         manifest = yaml.safe_load(published)
         validator.validate(manifest)
-        settings = yaml.safe_load((root / "config/settings.yaml").read_bytes())
-        for role, field in (("seed", "seed"), ("site", "managementPlane")):
-            self.assertEqual(manifest[field]["installTimeSettings"],
-                             settings["common"] + settings.get(role, []))
         seed = copy.deepcopy(manifest)
         del seed["managementPlane"]
         validator.validate(seed)
@@ -42,6 +39,72 @@ class ManifestTests(unittest.TestCase):
                 self.assertFalse(validator.is_valid(invalid))
         del manifest["managementPlane"]["components"]["capnico"]
         self.assertFalse(validator.is_valid(manifest))
+
+    def test_release_export_variants(self):
+        fixtures = export_preview.POC / "demo/testdata"
+        outputs = json.loads((fixtures / "release-outputs.json").read_bytes())
+        lab = export_preview.POC / "demo/exports/colima-full.yaml"
+        self.assertEqual(export_preview.render(lab, outputs).encode(),
+                         (fixtures / "published-install-manifest.yaml").read_bytes())
+        for provider in ("provisioned", "nico"):
+            for shape in ("seed", "full"):
+                with self.subTest(provider=provider, shape=shape):
+                    spec = export_preview.EXPORTS / f"{provider}-{shape}.yaml"
+                    facts = outputs if shape == "full" else {"nvke-seed-bundle": outputs["nvke-seed-bundle"]}
+                    first = export_preview.render(spec, facts)
+                    self.assertEqual(first, export_preview.render(spec, facts))
+                    manifest = yaml.safe_load(first)
+                    self.assertEqual(manifest["siteNodeProvider"], provider)
+                    self.assertEqual("managementPlane" in manifest, shape == "full")
+                    for role, output in (("seed", "nvke-seed-bundle"), ("managementPlane", "nvke-site-bundle")):
+                        if role not in manifest:
+                            continue
+                        bundle = manifest[role]
+                        self.assertEqual((bundle["location"], bundle["digest"]),
+                                         (facts[output]["ociURL"], facts[output]["digest"]))
+                        self.assertTrue(all(set(item) == {"chart"} for item in bundle["components"].values()))
+                    with self.assertRaisesRegex(ValueError, "missing Release fact"):
+                        export_preview.render(spec, {})
+
+    def test_publisher_checks_packed_inventory_against_export(self):
+        fixtures = export_preview.POC / "demo/testdata"
+        published = (fixtures / "published-install-manifest.yaml").read_bytes()
+        local = yaml.safe_load(published)
+        outputs = json.loads((fixtures / "release-outputs.json").read_bytes())
+        registry = outputs["nvke-seed-bundle"]["ociURL"].removeprefix("oci://").removesuffix("/install-seed")
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = pathlib.Path(tmp)
+            for role, field in (("seed", "seed"), ("site", "managementPlane")):
+                receipt = {"digest": outputs[f"nvke-{role}-bundle"]["digest"]}
+                (stage / f"{role}.json").write_text(json.dumps(receipt))
+                local[field]["location"] = f"file:./{role}.tar.gz"
+            source = stage / "install-manifest.yaml"
+            source.write_text(yaml.safe_dump(local))
+            export_preview.publish(stage, registry)
+            self.assertEqual(source.read_bytes(), published)
+            self.assertNotIn("managementPlane", yaml.safe_load((stage / "seed-only.yaml").read_bytes()))
+            local["managementPlane"]["components"]["capnico"]["chart"] = "./charts/other.tgz"
+            source.write_text(yaml.safe_dump(local))
+            with self.assertRaisesRegex(ValueError, "managementPlane.components differs"):
+                export_preview.publish(stage, registry)
+
+    def test_export_rejects_unbound_pins_and_incomplete_release(self):
+        fixtures = export_preview.POC / "demo/testdata"
+        outputs = json.loads((fixtures / "release-outputs.json").read_bytes())
+        spec = export_preview.EXPORTS / "provisioned-full.yaml"
+        with self.assertRaisesRegex(ValueError, "missing Release fact"):
+            export_preview.render(spec, {"nvke-seed-bundle": outputs["nvke-seed-bundle"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            file = pathlib.Path(tmp) / spec.name
+            for replacement, message in [
+                ("sha256:" + "0" * 64, "unbound artifact literal"),
+                ("{$from: /outputs/nvke-seed-bundle/chartDigest}", "unsupported Release fact"),
+                ("{$from: /outputs/nvke-seed-bundle/digest, $from: duplicate}", "duplicate"),
+            ]:
+                with self.subTest(replacement=replacement):
+                    file.write_text(spec.read_text().replace("{$from: /outputs/nvke-seed-bundle/digest}", replacement))
+                    with self.assertRaisesRegex(ValueError, message):
+                        export_preview.render(file, outputs)
 
     def test_manifest_literal_contract(self):
         root = pathlib.Path(__file__).parent
@@ -70,6 +133,9 @@ class ManifestTests(unittest.TestCase):
         validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
         site = yaml.safe_load((root.parent / "demo/testdata/colima-site.yaml").read_bytes())
         validator.validate(site)
+        ref = site["spec"]["install"]["manifestRef"]
+        path, pinned = ref.removeprefix("file:./").split("@")
+        self.assertEqual(assemble.digest((root.parent / "demo/testdata" / path).read_bytes()), pinned)
 
         # Generation and bootstrap use the same shape. The release resolves the open input.
         site["spec"]["install"]["settings"][0]["value"] = None

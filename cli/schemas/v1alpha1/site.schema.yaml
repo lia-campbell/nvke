@@ -36,8 +36,8 @@ properties:
         properties:
           manifestRef:
             type: string
-            description: OCI repository and SHA-256 subject digest of the signed NVKEInstallManifest.
-            pattern: '^oci://[^/@\s]+/[^@:\s]+@sha256:[0-9a-f]{64}$'
+            description: Signed OCI subject or an independently verified export file relative to this site, pinned by SHA-256.
+            pattern: '^(oci://[^/@\s]+/[^@:\s]+|file:\./((?!\.{1,2}/)[a-zA-Z0-9._-]+/)*(?!\.{1,2}@)[a-zA-Z0-9._-]+)@sha256:[0-9a-f]{64}$'
           settings:
             type: array
             items:

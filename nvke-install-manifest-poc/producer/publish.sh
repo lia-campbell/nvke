@@ -4,6 +4,7 @@
 
 # Publish complete OCI subjects and emit descriptors only after both signatures succeed.
 set -euo pipefail
+producer=$(cd "$(dirname "$0")" && pwd)
 out=$(cd "${1:?bundle directory}" && pwd)
 dest=${2:?manifest output directory}
 registry=${NVKE_INSTALL_REGISTRY:?destination registry/repository prefix}
@@ -39,30 +40,27 @@ for role in seed site; do
   digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' "$stage/$role.json")
   cosign sign "${signing[@]}" "$repository@$digest"
 done
-python3 - "$stage" "$registry" <<'PY'
-import copy, json, pathlib, sys, yaml
-stage = pathlib.Path(sys.argv[1])
-manifest = yaml.safe_load(pathlib.Path("install-manifest.yaml").read_bytes())
-for role, field in (("seed", "seed"), ("site", "managementPlane")):
-    digest = json.loads((stage / (role + ".json")).read_bytes())["digest"]
-    bundle = manifest[field]
-    bundle.update(location=f"oci://{sys.argv[2]}/install-{role}", digest=digest)
-    # Older inputs can share settings through YAML aliases. Publish each binding in full.
-    if "installTimeSettings" in bundle:
-        bundle["installTimeSettings"] = [copy.deepcopy(binding) for binding in bundle["installTimeSettings"]]
-(stage / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-del manifest["managementPlane"]
-(stage / "seed-only.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-PY
+PYTHONPATH="$producer" python3 - "$stage" "$registry" <<'PYEXPORT'
+from pathlib import Path
+import sys
+from export_preview import publish
+publish(Path(sys.argv[1]), sys.argv[2])
+PYEXPORT
 for variant in install-manifest seed-only; do
-  repository="$registry/$variant"
-  oras push "${transport[@]}" --format json "$repository:$NVKE_INSTALL_TAG" \
-    --artifact-type application/vnd.nvke.install.manifest.v1 \
-    "$variant.yaml:application/vnd.nvke.install.manifest.v1+yaml" > "$variant.json"
-  digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' "$variant.json")
-  cosign sign "${signing[@]}" "$repository@$digest"
-  printf 'oci://%s@%s\n' "$repository" "$digest" > "$variant.ref"
+  blob_signing=(--yes --key "$key" --new-bundle-format)
+  if [[ ${NVKE_INSTALL_OFFLINE_KEY:-0} == 1 ]]; then blob_signing+=(--tlog-upload=false); fi
+  cosign sign-blob "${blob_signing[@]}" --bundle "$variant.sigstore.json" "$variant.yaml"
+  if [[ ${NVKE_INSTALL_PUBLISH_MANIFEST_OCI:-0} == 1 ]]; then
+    repository="$registry/$variant"
+    oras push "${transport[@]}" --format json "$repository:$NVKE_INSTALL_TAG" \
+      --artifact-type application/vnd.nvke.install.manifest.v1 \
+      "$variant.yaml:application/vnd.nvke.install.manifest.v1+yaml" > "$variant.json"
+    digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' "$variant.json")
+    cosign sign "${signing[@]}" "$repository@$digest"
+    printf 'oci://%s@%s\n' "$repository" "$digest" > "$variant.ref"
+  else
+    digest=$(sha256sum "$variant.yaml" | cut -d' ' -f1)
+    printf 'file:./%s.yaml@sha256:%s\n' "$variant" "$digest" > "$variant.ref"
+  fi
 done
-mv "$stage/install-manifest.ref" "$stage/seed-only.ref" "$dest/"
-mv "$stage/seed-only.yaml" "$dest/seed-only.yaml"
-mv "$stage/install-manifest.yaml" "$dest/install-manifest.yaml"
+mv "$stage"/{install-manifest,seed-only}.{yaml,ref,sigstore.json} "$stage/release-outputs.json" "$dest/"

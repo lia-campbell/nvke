@@ -6,13 +6,14 @@ dir=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export SITE_FILE="$scratch/site.yaml"
+cp "${PUBLISHED_DIR:?}/"{install-manifest,seed-only}.yaml "$scratch/"
 INSTALL_MANIFEST_REF="${SEED_ONLY_REF:?}" "$dir/generate-site.sh" > "$SITE_FILE"
 "$dir/bootstrap-colima.sh" --dry-run > "$scratch/seed.log" 2>&1
 "$dir/generate-site.sh" > "$SITE_FILE"
 expect_failure() {
   local reason=$1
   shift
-  if "$dir/bootstrap-colima.sh" "$@" > "$scratch/failure.log" 2>&1; then
+  if "$dir/bootstrap-colima.sh" --dry-run "$@" > "$scratch/failure.log" 2>&1; then
     echo "Unexpected bootstrap success ($reason)" >&2
     exit 1
   fi
@@ -22,7 +23,11 @@ expect_failure() {
 }
 "$dir/bootstrap-colima.sh" --dry-run > "$scratch/default.log" 2>&1
 COSIGN_PASSWORD='' cosign generate-key-pair --output-key-prefix "$scratch/untrusted" > "$scratch/signer.log" 2>&1
-BUNDLE_KEY="$scratch/untrusted.pub" expect_failure 'verify install manifest signature'
+if [[ ${INSTALL_MANIFEST_REF:?} == file:* ]]; then
+  BUNDLE_KEY="$scratch/untrusted.pub" expect_failure 'verify seed signature'
+else
+  BUNDLE_KEY="$scratch/untrusted.pub" expect_failure 'verify install manifest signature'
+fi
 # Exercise site overrides and the local-manifest entry point.
 python3 - "${PUBLISHED_DIR:?}" "$scratch" <<'PY'
 import copy, pathlib, sys, yaml
@@ -46,21 +51,22 @@ for b in open_inputs["managementPlane"]["installTimeSettings"]:
     if b.get("name") == "controllerCPURequest":
         del b["default"]
 (scratch / "open.yaml").write_text(yaml.safe_dump(open_inputs))
-for case in ("bad-site-chart", "bad-site-subject"):
+for case in ("bad-site-path", "bad-site-subject"):
     fixture = copy.deepcopy(manifest)
     target = fixture["managementPlane"]
-    if case == "bad-site-chart":
-        target = target["components"]["capnico"]
-    target["digest"] = "sha256:" + "0" * 64
+    if case == "bad-site-path":
+        target["components"]["capnico"]["chart"] = "./charts/wrong.tgz"
+    else:
+        target["digest"] = "sha256:" + "0" * 64
     (scratch / case).write_text(yaml.safe_dump(fixture))
 PY
 for mode in override inherit; do
   SITE_FILE="$scratch/$mode.yaml" "$dir/bootstrap-colima.sh" --dry-run > "$scratch/$mode.log" 2>&1
 done
 SITE_FILE="$scratch/null.yaml" expect_failure 'controllerCPURequest" requires a value'
-expect_failure 'choose one install source' --install-manifest "$scratch/bad-site-chart"
+expect_failure 'choose one install source' --install-manifest "$scratch/bad-site-path"
 SITE_FILE="$scratch/legacy.yaml" "$dir/bootstrap-colima.sh" --dry-run --install-manifest "$PUBLISHED_DIR/install-manifest.yaml" > "$scratch/local.log" 2>&1
 SITE_FILE="$scratch/legacy.yaml" expect_failure 'controllerCPURequest" requires a value' --install-manifest "$scratch/open.yaml"
-SITE_FILE="$scratch/legacy.yaml" expect_failure 'chart digest mismatch for site/capnico' --install-manifest "$scratch/bad-site-chart"
+SITE_FILE="$scratch/legacy.yaml" expect_failure 'mismatched component site/capnico' --install-manifest "$scratch/bad-site-path"
 SITE_FILE="$scratch/legacy.yaml" expect_failure 'site preflight' --install-manifest "$scratch/bad-site-subject"
 echo "Signed full, seed-only and local defaulted manifests passed. Open literals, untrusted signatures, conflicting sources and corrupt descriptors failed before kind."

@@ -44,8 +44,10 @@ and exits 0 when the file is valid, and reports every problem otherwise. It
 says so when spire.trustDomain is not set, since the bootstrap and the
 controller stack install then both use the default.
 
-For NVKESite, pass --bundle-key to verify the signed install manifest and check all
-release-declared settings. Use bootstrap site --dry-run to verify and render the bundles.
+For NVKESite, validation checks the manifest pin and release-declared settings.
+For a signed OCI manifest, supply --bundle-key. For a file export, verify the
+Release and export before using the pinned file. Use bootstrap site --dry-run
+to verify and render the role bundles.
 
 With infra.provider nico, the bootstrap also reads what only its host holds:
 the file NVKECTL_NICO_CREDENTIALS names, the files infra.nico names, the node

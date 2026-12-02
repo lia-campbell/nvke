@@ -75,8 +75,12 @@ publish() {
   guest_tools
   mkdir -p "$release"
   local src=${AICR_SOURCE:-$release/aicr}
-  if [[ -z ${AICR_SOURCE:-} && ! -d $src/.git ]]; then
-    git clone --depth 1 --branch main https://github.com/NVIDIA/aicr.git "$src"
+  if [[ -z ${AICR_SOURCE:-} ]]; then
+    if [[ -d $src/.git ]]; then
+      git -C "$src" pull --ff-only origin main
+    else
+      git clone --depth 1 --branch main https://github.com/NVIDIA/aicr.git "$src"
+    fi
   fi
   local revision
   revision=$(git -c safe.directory="$src" -C "$src" rev-parse HEAD)
@@ -131,14 +135,23 @@ prepare_host() {
   guest_tools
   [[ -s $workspace/env.sh ]] || die 'Provision the three site nodes first.'
   local ref=${INSTALL_MANIFEST_REF:-} key=${BUNDLE_KEY:-$release/signer/publisher.pub}
-  if [[ -z $ref ]]; then read -r ref < "$release/published/install-manifest.ref"; fi
+  local lab=false
+  if [[ -z $ref ]]; then
+    lab=true
+    read -r ref < "$release/published/install-manifest.ref"
+    if [[ $ref == file:* ]]; then
+      install -m 600 "$release/published/install-manifest.yaml" "$workspace/install-manifest.yaml"
+      cosign verify-blob --new-bundle-format --insecure-ignore-tlog --key "$key" \
+        --bundle "$release/published/install-manifest.sigstore.json" "$workspace/install-manifest.yaml"
+    fi
+  fi
   [[ -s $key ]] || die "Missing public signing key: $key"
   key=$(realpath "$key")
   source "$workspace/env.sh"
   local version trust=(--bundle-key "$key")
   version=$(nerdctl exec nvkectl-e2e-node1 kubelet --version | awk '{sub(/^v/,"",$2);print $2}')
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Could not determine the site node Kubernetes version.'
-  if [[ $ref == oci://"$registry"/* ]]; then
+  if [[ $lab == true || $ref == oci://"$registry"/* ]]; then
     trust+=(--bundle-plain-http "$registry" --bundle-offline-key)
     local hostdir=/etc/containerd/certs.d/$registry node
     mkdir -p "$hostdir"

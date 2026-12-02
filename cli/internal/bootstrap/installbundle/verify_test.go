@@ -30,7 +30,7 @@ func TestInspectComponentGraph(t *testing.T) {
 	write("helmfile.yaml", "helmfiles:\n- path: level-0.yaml\n")
 	chart := "chart bytes"
 	write("provider.tgz", chart)
-	descriptor := Descriptor{Components: map[string]Component{"provisioned-provider": {Chart: "./provider.tgz", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(chart)))}}}
+	descriptor := Descriptor{Components: map[string]Component{"provisioned-provider": {Chart: "./provider.tgz"}}}
 	state := "helmDefaults: {wait: true, timeout: 600}\nreleases:\n- name: provisioned-provider\n  namespace: kube-system\n  chart: ./provider.tgz\n"
 	for _, c := range []struct{ name, state, want string }{
 		{"valid", state, ""},
@@ -52,6 +52,11 @@ func TestInspectComponentGraph(t *testing.T) {
 		})
 	}
 	write("level-0.yaml", state)
+	// Older manifests can also pin the chart bytes inside the signed bundle.
+	descriptor.Components["provisioned-provider"] = Component{Chart: "./provider.tgz", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(chart)))}
+	if _, err := inspect(dir, "seed", descriptor); err != nil {
+		t.Fatal(err)
+	}
 	write("provider.tgz", "changed")
 	if _, err := inspect(dir, "seed", descriptor); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
 		t.Fatal(err)
@@ -139,5 +144,32 @@ func TestNICoControllerConfiguration(t *testing.T) {
 		if err = checkNICoConfig(data); (err == nil) != tc.valid {
 			t.Fatalf("config %q: %v", tc.config, err)
 		}
+	}
+}
+
+func TestPinnedFileExport(t *testing.T) {
+	const fixture = "../../../../nvke-install-manifest-poc/demo/testdata/published-install-manifest.yaml"
+	raw, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "export.yaml")
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ref := fmt.Sprintf("file:./export.yaml@sha256:%x", sha256.Sum256(raw))
+	trust := Trust{ManifestDir: dir}
+	if _, err := FetchManifest(t.Context(), ref, "provisioned", trust); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FetchManifest(t.Context(), ref, "provisioned", trust); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+		t.Fatalf("changed export: %v", err)
+	}
+	if _, err := FetchManifest(t.Context(), strings.Replace(ref, "./export", "./../export", 1), "provisioned", trust); err == nil || !strings.Contains(err.Error(), "relative file") {
+		t.Fatalf("escaping file reference: %v", err)
 	}
 }

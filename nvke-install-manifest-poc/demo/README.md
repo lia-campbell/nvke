@@ -18,9 +18,9 @@ The launcher enables the virtual TPM, copies the checked-out fork revision onto 
 nvke-demo publish
 ```
 
-This installs the producer tools, builds AICR, starts the local registry, builds the workload images, renders and checks both Helmfile bundles, and signs and publishes them with the install manifest. The seed contains the provisioned provider. The management plane contains CAPNICo. Both install cert-manager and CAPI. Publication can run before any site nodes exist.
+This installs the producer tools, builds AICR, starts the local registry, builds the workload images, renders and checks both Helmfile bundles, and publishes the signed role bundles to OCI. The seed contains the provisioned provider. The management plane contains CAPNICo. Both install cert-manager and CAPI. Publication can run before any site nodes exist.
 
-The handoff is a digest-pinned manifest reference and a public verification key. To use a hosted NVKR release, skip this step and export `INSTALL_MANIFEST_REF` and `BUNDLE_KEY` in the guest before step 4. The demo enables HTTP and offline signing only for its local registry.
+The publisher fills the Colima full and provisioned seed-only export specs and signs each YAML file with the lab key. The handoff is the exported YAML, its Sigstore verification bundle, its file digest and the trusted public key. For a hosted ADR-33 export, verify the Release and export under your signer policy, place the verified YAML beside the site file and supply its pinned file reference and bundle trust inputs before step 4. The demo enables HTTP and offline signing only for its local registry.
 
 ### 3. Pre-provision three site nodes
 
@@ -39,7 +39,7 @@ make -C "$NVKE_REPO/cli" build
 nvkectl version
 ```
 
-The environment selects the newly built CLI, node inventory, site credentials and release verification options. The working directory contains the operator inputs. The producer's signing key stays in its own directory.
+For the lab file flow, host preparation verifies the exported YAML with the public key and saves it beside the site. The environment selects the newly built CLI, node inventory, site credentials and release verification options. The working directory contains the operator inputs. The producer's signing key stays in its own directory.
 
 ### 5. Generate, validate and bootstrap the site
 

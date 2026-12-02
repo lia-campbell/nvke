@@ -48,10 +48,10 @@ $defs:
         additionalProperties:
           type: object
           additionalProperties: false
-          required: [chart, digest]
+          required: [chart]
           properties:
             chart: {type: string, pattern: '^\./[a-zA-Z0-9._/-]+\.tgz$'}
-            digest: {$ref: '#/$defs/digest'}
+            digest: {$ref: '#/$defs/digest', deprecated: true, description: Optional archive pin from earlier manifests.}
       installTimeSettings:
         type: array
         uniqueItems: true

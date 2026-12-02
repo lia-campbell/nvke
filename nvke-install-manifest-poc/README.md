@@ -25,4 +25,16 @@ NVKE_INSTALL_REGISTRY="$registry/nvke" NVKE_INSTALL_TAG="$RELEASE_NAME" COSIGN_K
   nvke-install-manifest-poc/producer/publish.sh "$archives" "$published"
 ```
 
-The publisher signs full and seed-only manifests as separate OCI artifacts. Give operators the digest-pinned reference from `install-manifest.ref` or `seed-only.ref` and distribute the trusted public key independently. The adjacent YAML files contain the exact published manifest payloads. Descriptors use the signed OCI subject digest. Each component entry uses the SHA-256 of its individual chart archive. The hosted NVKR publisher still owns attaching the artifacts and manifests to its Run.
+The producer signs each role bundle, records its OCI repository and subject digest, then fills the selected NVKE export spec with those two facts per role. It checks the result against the CLI-owned schema and the packaged component and settings inventory. Full and seed-only files are signed with a disposable key for the Colima test. Hosted ADR-33 keyless signing, Release-bound in-toto attestations and identity/issuer checks belong to NVKR. [Production export specs](../release/exports/) · [Colima full spec](demo/exports/colima-full.yaml)
+
+File delivery is the default. The publisher emits the YAML, a detached Sigstore bundle and a `file:./…@sha256:…` reference. The lab also supports signed OCI manifest references with `NVKE_INSTALL_PUBLISH_MANIFEST_OCI=1`. In either mode the seed and site software bundles come from OCI. Distribute the trusted public verification key independently.
+
+To preview the exact checked-in Colima export offline:
+
+```bash
+python3 nvke-install-manifest-poc/producer/export_preview.py \
+  nvke-install-manifest-poc/demo/exports/colima-full.yaml \
+  nvke-install-manifest-poc/demo/testdata/release-outputs.json
+```
+
+The JSON contains the two named outputs observed during lab publication. The preview implements the directives used by these specs and validates the filled YAML against the local schema. It creates no signature or Release verification evidence. The Python conformance tests also render the four production variants, check missing facts and compare the Colima export byte-for-byte with the published example.

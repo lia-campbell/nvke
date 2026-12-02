@@ -38,7 +38,7 @@ type Descriptor struct {
 }
 type Component struct {
 	Chart  string `yaml:"chart"`
-	Digest string `yaml:"digest"`
+	Digest string `yaml:"digest,omitempty"` // Earlier manifests also pin each chart archive.
 }
 type Binding struct {
 	From    string `yaml:"from"`
@@ -131,7 +131,7 @@ func (d Descriptor) validate(role, provider string) error {
 		}
 	}
 	for name, c := range d.Components {
-		if !identifier.MatchString(name) || !safeFile(c.Chart) || !strings.HasSuffix(c.Chart, ".tgz") || !sha256Digest.MatchString(c.Digest) {
+		if !identifier.MatchString(name) || !safeFile(c.Chart) || !strings.HasSuffix(c.Chart, ".tgz") || (c.Digest != "" && !sha256Digest.MatchString(c.Digest)) {
 			return fmt.Errorf("invalid chart descriptor for %s/%s", role, name)
 		}
 	}

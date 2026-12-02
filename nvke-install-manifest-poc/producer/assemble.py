@@ -87,7 +87,7 @@ def run_outputs(args):
     return charts, images
 
 
-def assemble(root, role, output, charts, images):
+def assemble(root, role, output, charts, images, settings):
     entry = local_file(root, "helmfile.yaml")
     files = {entry}
     components = {}
@@ -102,7 +102,7 @@ def assemble(root, role, output, charts, images):
             chart_digest = digest(chart.read_bytes())
             if name in components or chart_digest not in charts:
                 raise ValueError(f"{role}/{name} is duplicated or its chart is absent from the Run")
-            components[name] = {"chart": release["chart"], "digest": chart_digest}
+            components[name] = {"chart": release["chart"]}
             files.add(chart)
             args = ["helm", "template", name, str(chart), "-n", release["namespace"], "--include-crds"]
             for filename in release["values"]:
@@ -124,10 +124,9 @@ def assemble(root, role, output, charts, images):
     with tarfile.open(archive, "w:gz") as tar:
         for file in sorted(files):
             tar.add(file, arcname=file.relative_to(root), recursive=False)
-    settings = yaml.safe_load((pathlib.Path(__file__).parent / "config/settings.yaml").read_bytes())
     descriptor = {"deploymentTool": "helmfile", "location": "./" + archive.name,
                   "digest": digest(archive.read_bytes()), "components": components,
-                  "installTimeSettings": settings["common"] + settings.get(role, [])}
+                  "installTimeSettings": settings}
     if (root / "bundle-info.yaml").exists():
         descriptor["bundleInfo"] = "bundle-info.yaml"
     descriptor["location"] = "file:" + descriptor["location"]
@@ -149,8 +148,11 @@ def main():
     args.output.mkdir(exist_ok=True, parents=True)
     manifest = {"apiVersion": "nvke.nvidia.com/v1alpha1", "kind": "NVKEInstallManifest",
                 "metadata": {"name": args.name}, "siteNodeProvider": args.provider}
+    spec = SCHEMA_DIR.parents[2] / "release/exports" / f"{args.provider}-full.yaml"
+    template = yaml.safe_load(spec.read_bytes())["template"]
     for role, field in (("seed", "seed"), ("site", "managementPlane")):
-        manifest[field] = assemble(getattr(args, role).resolve(), role, args.output, charts, images)
+        manifest[field] = assemble(getattr(args, role).resolve(), role, args.output, charts, images,
+                                   template[field]["installTimeSettings"])
     schema = yaml.safe_load((SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes())
     Draft202012Validator(schema).validate(manifest)
     (args.output / "install-manifest.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))

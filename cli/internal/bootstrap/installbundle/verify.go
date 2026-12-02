@@ -112,16 +112,40 @@ var (
 	manifestArtifact = artifactFormat{"application/vnd.nvke.install.manifest.v1", "application/vnd.nvke.install.manifest.v1+yaml", 1 << 20}
 )
 
-// FetchManifest verifies the immutable OCI subject before reading its release contract.
+// FetchManifest checks a pinned OCI artifact or the exact local file returned by export verification.
 func FetchManifest(ctx context.Context, reference, provider string, trust Trust) (Manifest, error) {
-	repository, digest, ok := strings.Cut(strings.TrimPrefix(reference, "oci://"), "@")
-	ref, err := registry.ParseReference(repository)
-	if !strings.HasPrefix(reference, "oci://") || !ok || !sha256Digest.MatchString(digest) || err != nil || ref.Reference != "" {
-		return Manifest{}, errors.New("manifestRef requires oci://repository@sha256:<digest>")
+	source, digest, ok := strings.Cut(reference, "@")
+	if !ok || !sha256Digest.MatchString(digest) {
+		return Manifest{}, errors.New("manifestRef requires a SHA-256 digest")
 	}
-	raw, err := fetchSigned(ctx, "install manifest", repository, digest, trust, manifestArtifact)
-	if err != nil {
-		return Manifest{}, err
+	var raw []byte
+	var err error
+	if file, local := strings.CutPrefix(source, "file:"); local {
+		if !safeFile(file) {
+			return Manifest{}, errors.New("manifestRef requires a relative file:./path")
+		}
+		f, err := os.Open(filepath.Join(trust.ManifestDir, file))
+		if err != nil {
+			return Manifest{}, err
+		}
+		defer f.Close()
+		raw, err = io.ReadAll(io.LimitReader(f, manifestArtifact.limit+1))
+		if err != nil {
+			return Manifest{}, err
+		}
+		if int64(len(raw)) > manifestArtifact.limit || fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) != digest {
+			return Manifest{}, errors.New("exported install manifest file digest mismatch or size limit exceeded")
+		}
+	} else {
+		repository, oci := strings.CutPrefix(source, "oci://")
+		ref, e := registry.ParseReference(repository)
+		if !oci || e != nil || ref.Reference != "" {
+			return Manifest{}, errors.New("manifestRef requires oci://repository or file:./path with a digest")
+		}
+		raw, err = fetchSigned(ctx, "install manifest", repository, digest, trust, manifestArtifact)
+		if err != nil {
+			return Manifest{}, err
+		}
 	}
 	m, err := parseManifest(raw, provider)
 	if err == nil && (strings.HasPrefix(m.Seed.Location, "file:") || (m.ManagementPlane != nil && strings.HasPrefix(m.ManagementPlane.Location, "file:"))) {
@@ -258,12 +282,14 @@ func inspect(dir, role string, d Descriptor) (*Verified, error) {
 			if !ok || seen[r.Name] || !identifier.MatchString(r.Namespace) || c.Chart != r.Chart {
 				return nil, fmt.Errorf("unexpected, duplicate or mismatched component %s/%s", role, r.Name)
 			}
-			b, e := os.ReadFile(filepath.Join(dir, c.Chart))
-			if e != nil {
-				return nil, e
-			}
-			if fmt.Sprintf("sha256:%x", sha256.Sum256(b)) != c.Digest {
-				return nil, fmt.Errorf("chart digest mismatch for %s/%s", role, r.Name)
+			if c.Digest != "" {
+				b, err := os.ReadFile(filepath.Join(dir, c.Chart))
+				if err != nil {
+					return nil, err
+				}
+				if fmt.Sprintf("sha256:%x", sha256.Sum256(b)) != c.Digest {
+					return nil, fmt.Errorf("chart digest mismatch for %s/%s", role, r.Name)
+				}
 			}
 			for _, v := range r.Values {
 				if !safeFile(v) || path.Ext(v) != ".yaml" {

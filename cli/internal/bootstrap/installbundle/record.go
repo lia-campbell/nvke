@@ -13,10 +13,13 @@ import (
 )
 
 func (b *Verified) checkRecord() error {
-	if b.descriptor.BundleInfo == "" {
-		return nil
-	}
 	file := b.descriptor.BundleInfo
+	if file == "" {
+		file = "bundle-info.yaml"
+		if _, err := os.Stat(filepath.Join(b.directory, file)); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+	}
 	if !safeFile("./"+file) || !strings.HasSuffix(file, ".yaml") {
 		return errors.New("invalid bundleInfo path")
 	}

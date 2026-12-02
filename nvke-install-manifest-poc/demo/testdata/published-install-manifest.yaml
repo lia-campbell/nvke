@@ -1,49 +1,25 @@
 apiVersion: nvke.nvidia.com/v1alpha1
 kind: NVKEInstallManifest
 metadata:
-  name: colima
+  name: nvke
 siteNodeProvider: provisioned
 seed:
   deploymentTool: helmfile
   location: oci://172.26.0.1:5123/nvke/install-seed
-  digest: sha256:e413c79bc3e474d335f5c174d845758ca0324ebdcf4c19bb281d28bc75c55892
+  digest: sha256:0855c957525cbd3e2c708d586634477ccb80cbc45145a7117a0b6ac034fe90e3
   components:
-    cert-manager:
-      chart: ./charts/cert-manager.tgz
-      digest: sha256:74c02e9ce71fa604d0035f833ee679cd66cba552e5723254cf1e73a6c4f3bf89
-    postgres:
-      chart: ./charts/postgres.tgz
-      digest: sha256:34626bd2da7ca9faacb69a2e5b2a5d7c8a13365dd9bba2216486075970602140
-    spire-crds:
-      chart: ./charts/spire-crds.tgz
-      digest: sha256:ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
-    capi-core:
-      chart: ./charts/capi-core.tgz
-      digest: sha256:ae00acbac28bcfcf396e69ac27b89fa2dbcad2b3c1599ad8c7c3461218eb0ae9
-    spire:
-      chart: ./charts/spire.tgz
-      digest: sha256:7c32126bb1909076cdf9fd0419dbf9e5b012f152bb09a96a4259917d70581fac
-    spire-post:
-      chart: ./charts/spire-post.tgz
-      digest: sha256:cee07ab6e718172ed7ccf6cea4a3a9b4493ba080764344919cba41c24f0e5df6
-    temporal:
-      chart: ./charts/temporal.tgz
-      digest: sha256:14a8efe1cc92c91befac151db91f20f9a13962788e9d710c86655add6d966d37
-    capi-bootstrap:
-      chart: ./charts/capi-bootstrap.tgz
-      digest: sha256:9d1945ac3c5083ede8f715ecf307da6f5d81b42647d158b04c39ea456b68069e
-    capi-control-plane:
-      chart: ./charts/capi-control-plane.tgz
-      digest: sha256:e784af56598e08b4b009cdf932b74bc7c744dd2defe5d861f4691a394b7d1483
-    provisioned-provider:
-      chart: ./charts/provisioned-provider.tgz
-      digest: sha256:7ff7788ce5b1e6c2f0997198aa6e3f116c50037c62a286d7cb1ef0f361ab6818
-    nvke-controller:
-      chart: ./charts/nvke-controller.tgz
-      digest: sha256:fced39fa2795e3e2f3447dcdfc3ebeb1426db9f5af34fa7323234ddd8eb6f29c
-    nvke-controller-post:
-      chart: ./charts/nvke-controller-post.tgz
-      digest: sha256:c089ab122a3de221301ddad61703d3af55400f6a4225aa656a298fa4277c31fc
+    cert-manager: {chart: ./charts/cert-manager.tgz}
+    postgres: {chart: ./charts/postgres.tgz}
+    spire-crds: {chart: ./charts/spire-crds.tgz}
+    capi-core: {chart: ./charts/capi-core.tgz}
+    spire: {chart: ./charts/spire.tgz}
+    spire-post: {chart: ./charts/spire-post.tgz}
+    temporal: {chart: ./charts/temporal.tgz}
+    capi-bootstrap: {chart: ./charts/capi-bootstrap.tgz}
+    capi-control-plane: {chart: ./charts/capi-control-plane.tgz}
+    provisioned-provider: {chart: ./charts/provisioned-provider.tgz}
+    nvke-controller: {chart: ./charts/nvke-controller.tgz}
+    nvke-controller-post: {chart: ./charts/nvke-controller-post.tgz}
   installTimeSettings:
   - from: clusterName
     to:
@@ -60,44 +36,20 @@ seed:
 managementPlane:
   deploymentTool: helmfile
   location: oci://172.26.0.1:5123/nvke/install-site
-  digest: sha256:07784f45f97ac2e1d390dd49a8da4178e1b5a6510d5c6314b29b0284808c5b27
+  digest: sha256:56983510bde6ba403022b950defef3548cc0fb1ef98a1a69e79f3d83d35a0533
   components:
-    cert-manager:
-      chart: ./charts/cert-manager.tgz
-      digest: sha256:8e088f876739cef785d6f0b9811545bea47230696f01417e2b365d382c248410
-    lab-storage:
-      chart: ./charts/lab-storage.tgz
-      digest: sha256:fe71f1d1b414b3ce930cfc8cf18baf567144ca77e3999d66ffd9926a98b1e81b
-    postgres:
-      chart: ./charts/postgres.tgz
-      digest: sha256:34626bd2da7ca9faacb69a2e5b2a5d7c8a13365dd9bba2216486075970602140
-    spire-crds:
-      chart: ./charts/spire-crds.tgz
-      digest: sha256:ce982e63fc375e392b014fc99e621a55442ab886052413e9bb052f72d66580a8
-    capi-core:
-      chart: ./charts/capi-core.tgz
-      digest: sha256:917b558036887d3f41b462f2f565c2c19688e4d470f15953dd4c2b97f8160fc8
-    spire:
-      chart: ./charts/spire.tgz
-      digest: sha256:7c32126bb1909076cdf9fd0419dbf9e5b012f152bb09a96a4259917d70581fac
-    spire-post:
-      chart: ./charts/spire-post.tgz
-      digest: sha256:bd09f3897d6b9e4efdee262e37f8dce22287c5d86ac26005331790c1e5335c77
-    temporal:
-      chart: ./charts/temporal.tgz
-      digest: sha256:14a8efe1cc92c91befac151db91f20f9a13962788e9d710c86655add6d966d37
-    capi-bootstrap:
-      chart: ./charts/capi-bootstrap.tgz
-      digest: sha256:07a8efa7a283000ed0ccc1e57f31e547a10fe3d6895f628b85bb3be2acb7cbff
-    capi-control-plane:
-      chart: ./charts/capi-control-plane.tgz
-      digest: sha256:88db6c6dd9df5101564e867572650276696cb6d632bb59355b41261f3f7cecb9
-    capnico:
-      chart: ./charts/capnico.tgz
-      digest: sha256:18c0db2a20c647e7e421242b9b9f15c1a6c83737358dc40d44ed8040dce7214a
-    nvke-controller:
-      chart: ./charts/nvke-controller.tgz
-      digest: sha256:fced39fa2795e3e2f3447dcdfc3ebeb1426db9f5af34fa7323234ddd8eb6f29c
+    cert-manager: {chart: ./charts/cert-manager.tgz}
+    lab-storage: {chart: ./charts/lab-storage.tgz}
+    postgres: {chart: ./charts/postgres.tgz}
+    spire-crds: {chart: ./charts/spire-crds.tgz}
+    capi-core: {chart: ./charts/capi-core.tgz}
+    spire: {chart: ./charts/spire.tgz}
+    spire-post: {chart: ./charts/spire-post.tgz}
+    temporal: {chart: ./charts/temporal.tgz}
+    capi-bootstrap: {chart: ./charts/capi-bootstrap.tgz}
+    capi-control-plane: {chart: ./charts/capi-control-plane.tgz}
+    capnico: {chart: ./charts/capnico.tgz}
+    nvke-controller: {chart: ./charts/nvke-controller.tgz}
   installTimeSettings:
   - from: clusterName
     to:
