@@ -1,0 +1,209 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+$schema: https://json-schema.org/draft/2020-12/schema
+title: NVKE Install Manifest v1alpha1
+description: Release contract produced by NVKR. It identifies the verified deployment bundles for this
+  bootstrap variant and declares which site inputs the CLI may pass into them. One export can serve multiple
+  sites.
+type: object
+additionalProperties: false
+required: [apiVersion, kind, metadata, siteNodeProvider, seed]
+properties:
+  apiVersion:
+    description: Selects the NVKE schema version used to interpret this document. The deployer and the
+      release exporter must agree on this version.
+    const: nvke.nvidia.com/v1alpha1
+  kind:
+    description: Identifies this YAML document as the release-owned NVKEInstallManifest consumed when an
+      operator prepares or bootstraps a site.
+    const: NVKEInstallManifest
+  metadata:
+    description: Identifies the exported install manifest independently of the site that consumes it.
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name:
+        description: Release-defined name of this install manifest, for example nvke. The operator names
+          the Kubernetes site separately in NVKESite.metadata.name.
+        $ref: '#/$defs/name'
+  siteNodeProvider:
+    description: Infrastructure provider for the site cluster control-plane machines. The effective provider
+      in NVKESite must match. A provisioned seed uses existing nodes. A NICo seed allocates machines through
+      CAPNICo.
+    enum: [provisioned, nico]
+  seed:
+    description: Required bundle installed on the temporary bootstrap cluster. Its controllers provision
+      the site cluster.
+    allOf:
+      - $ref: '#/$defs/bundle'
+      - properties:
+          installTimeSettings:
+            not:
+              contains:
+                properties:
+                  from:
+                    const: site.controlPlaneEndpoint
+  managementPlane:
+    description: Optional site bundle installed on the newly created site cluster. With this field omitted,
+      bootstrap hands the site to the operator for an independent management-plane installation.
+    $ref: '#/$defs/bundle'
+$defs:
+  name:
+    description: Lowercase alphanumeric name with optional internal hyphens.
+    type: string
+    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+  digest:
+    description: SHA-256 content digest written as sha256 followed by a colon and 64 lowercase hexadecimal
+      digits.
+    type: string
+    pattern: ^sha256:[0-9a-f]{64}$
+  bundle:
+    description: Descriptor for one complete deployable stack. The referenced bundle carries the Helmfile
+      release graph, the vendored charts, and their release defaults.
+    type: object
+    additionalProperties: false
+    required: [deploymentTool, location, digest]
+    properties:
+      deploymentTool:
+        description: Tool that applies this bundle to the target cluster. The initial contract supports
+          Helmfile for both roles.
+        const: helmfile
+      location:
+        description: For published bundles, the OCI registry and repository without a tag or digest. The
+          digest field selects the immutable subject. A local development manifest may use a relative file:./
+          archive with the explicit unsigned-local option.
+        type: string
+        pattern: '^(oci://[^@ ]+/[^@: ]+|file:\./[a-zA-Z0-9._-]+\.tar\.gz)$'
+      digest:
+        description: SHA-256 of the OCI manifest for the published bundle. Its layer descriptor covers
+          the archived Helmfiles and charts. For a local development archive, use the SHA-256 of the archive
+          file itself.
+        $ref: '#/$defs/digest'
+      bundleInfo:
+        description: Optional path to a build record inside the bundle, relative to its root. The deployer
+          can check the recorded layout against the staged releases. When omitted, it looks for bundle-info.yaml
+          at the root.
+        type: string
+        pattern: ^[a-zA-Z0-9._/-]+\.yaml$
+      installTimeSettings:
+        description: Bindings the CLI may apply to this role after verifying the bundle. Each binding takes
+          a value from the site or declares a named literal and maps it to one allowed Helm values path.
+          A destination may be written once per role.
+        type: array
+        uniqueItems: true
+        items:
+          oneOf:
+            - description: Operator-adjustable literal with a release-defined name, data type, destination
+                and optional default.
+              type: object
+              additionalProperties: false
+              required: [from, name, type, to]
+              properties:
+                from:
+                  description: The literal value constant declares a named input. The operator may set
+                    that input under NVKESite.spec.install.settings.
+                  const: constant
+                name:
+                  description: Name the operator uses in the site settings list, for example controllerCPURequest.
+                    A named input must be unique across both bundle roles.
+                  type: string
+                  pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$
+                type:
+                  description: Type checked at bootstrap for the declared chart path. CPU and memory requests
+                    use positive Kubernetes quantities such as 250m or 512Mi. Boolean, fraction from 0
+                    to 1, and service-name string apply to the specific destinations below.
+                  enum: [quantity, boolean, fraction, string]
+                to:
+                  description: Destination for the resolved value in a Helm release. The allowed release
+                    and values path depend on the binding and the bundle role.
+                  type: object
+                  additionalProperties: false
+                  required: [component, path]
+                  properties:
+                    component:
+                      description: Name of the Helm release receiving the setting. This version accepts
+                        named literals for nvke-controller.
+                      const: nvke-controller
+                    path:
+                      description: Dot-separated Helm values key within the target release. Only the paths
+                        listed for the declared type below accept operator overrides.
+                      type: string
+                default:
+                  description: Optional release-provided value used when the site omits this named setting.
+                    An omitted or null default leaves the input open. The operator must supply a typed
+                    value in the site before bootstrap.
+              oneOf:
+                - description: Set the CPU or memory requested for the NVKE controller container, for example
+                    250m of CPU or 512Mi of memory.
+                  properties:
+                    type:
+                      const: quantity
+                    to:
+                      properties:
+                        path:
+                          enum: [resources.requests.cpu, resources.requests.memory]
+                    default:
+                      type: [string, 'null']
+                - description: Enable or disable creation of the controller ServiceMonitor for Prometheus
+                    discovery.
+                  properties:
+                    type:
+                      const: boolean
+                    to:
+                      properties:
+                        path:
+                          const: serviceMonitor.enabled
+                    default:
+                      type: [boolean, 'null']
+                - description: Select the fractional variation in the scheduling of node-agent readiness
+                    checks. Zero disables jitter.
+                  properties:
+                    type:
+                      const: fraction
+                    to:
+                      properties:
+                        path:
+                          const: nodeAgent.readiness.jitter
+                    default:
+                      type: [number, 'null']
+                      minimum: 0
+                      maximum: 1
+                - description: Set the service.name attribute for controller tracing. The release permits
+                    letters, digits, dots, underscores and hyphens, up to 128 characters.
+                  properties:
+                    type:
+                      const: string
+                    to:
+                      properties:
+                        path:
+                          const: tracing.serviceName
+                    default:
+                      type: [string, 'null']
+                      pattern: ^[a-zA-Z0-9._-]{0,128}$
+            - description: Copy the site cluster name from NVKESite.metadata.name into the SPIRE chart.
+              const:
+                from: clusterName
+                to:
+                  component: spire
+                  path: global.spire.clusterName
+            - description: Copy the effective SPIFFE trust domain into the SPIRE chart.
+              const:
+                from: spire.trustDomain
+                to:
+                  component: spire
+                  path: global.spire.trustDomain
+            - description: Configure the NVKE controller to use the same effective SPIFFE trust domain
+                as the site.
+              const:
+                from: spire.trustDomain
+                to:
+                  component: nvke-controller
+                  path: spiffe.trustDomain
+            - description: Use the resolved site control-plane endpoint as the SPIRE server address in
+                the NVKE controller chart. This binding is available in the management-plane bundle.
+              const:
+                from: site.controlPlaneEndpoint
+                to:
+                  component: nvke-controller
+                  path: spiffe.spire.serverAddress
