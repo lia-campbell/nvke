@@ -4,7 +4,7 @@ Use one `NVKESite` file with `nvkectl bootstrap site`. It describes the machines
 
 ### 1. Obtain the release and its signing key
 
-Use the release’s `nvkectl` binary. Set `INSTALL_MANIFEST_REF` to the SHA-256-pinned verified export file or the signed OCI manifest reference. For an NVKR publication, verify the Run against your release policy and verify the exported manifest for that Release and signer. Obtain the trusted bundle publisher’s public key independently and save it as `publisher.pub`. The Colima producer in this branch can also publish a manifest and signed bundles. [Release verification](../../docs/operate/build-node-images.md) · [Local producer](../../nvke-install-manifest-poc/README.md)
+Use the release’s `nvkectl` binary. Verify the NVKR Release under your policy, then verify the export for that Release and signer. Set `INSTALL_MANIFEST_REF` to the exact OCI reference used for the YAML in export verification, or the SHA-256-pinned verified local file. Obtain the trusted role-bundle publisher’s public key independently and save it as `publisher.pub`. [Export handoff](install-manifest.md#using-an-adr-33-export) · [Local producer](../../nvke-install-manifest-poc/README.md)
 
 | Manifest field | What bootstrap does with it |
 |---|---|

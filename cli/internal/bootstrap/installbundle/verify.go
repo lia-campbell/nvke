@@ -87,7 +87,7 @@ func Verify(ctx context.Context, stage, role string, d Descriptor, trust Trust) 
 		}
 		fmt.Fprintf(os.Stderr, "WARNING: %s bundle %s is unsigned and unverified\n", role, d.Digest)
 	} else {
-		raw, err = fetchSigned(ctx, role, strings.TrimPrefix(d.Location, "oci://"), d.Digest, trust, bundleArtifact)
+		raw, err = fetchOCIArtifact(ctx, role, strings.TrimPrefix(d.Location, "oci://"), d.Digest, trust, bundleArtifact)
 		if err != nil {
 			return nil, err
 		}
@@ -106,6 +106,8 @@ type artifactFormat struct {
 	artifact, layer string
 	limit           int64
 }
+
+const releaseExportYAML = "application/vnd.nvkr.release-export.v1+yaml"
 
 var (
 	bundleArtifact   = artifactFormat{"application/vnd.nvke.install.v1", "application/vnd.nvke.helmfile.v1+gzip", maxBundleSize}
@@ -142,7 +144,7 @@ func FetchManifest(ctx context.Context, reference, provider string, trust Trust)
 		if !oci || e != nil || ref.Reference != "" {
 			return Manifest{}, errors.New("manifestRef requires oci://repository or file:./path with a digest")
 		}
-		raw, err = fetchSigned(ctx, "install manifest", repository, digest, trust, manifestArtifact)
+		raw, err = fetchOCIArtifact(ctx, "install manifest", repository, digest, trust, manifestArtifact)
 		if err != nil {
 			return Manifest{}, err
 		}
@@ -154,13 +156,13 @@ func FetchManifest(ctx context.Context, reference, provider string, trust Trust)
 	return m, err
 }
 
-func fetchSigned(ctx context.Context, role, repository, digest string, trust Trust, format artifactFormat) ([]byte, error) {
+func verifyOCISignature(ctx context.Context, role, repository, digest string, trust Trust) error {
 	if trust.Key == "" {
-		return nil, errors.New("OCI bundle requires --bundle-key")
+		return errors.New("signed OCI artifact requires --bundle-key")
 	}
 	ref, err := registry.ParseReference(repository)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	args := []string{"verify", "--key", trust.Key}
 	if trust.OfflineKey {
@@ -172,8 +174,12 @@ func fetchSigned(ctx context.Context, role, repository, digest string, trust Tru
 	cmd := exec.CommandContext(ctx, "cosign", append(args, repository+"@"+digest)...)
 	cmd.Stderr = os.Stderr
 	if err = cmd.Run(); err != nil {
-		return nil, fmt.Errorf("verify %s signature: %w", role, err)
+		return fmt.Errorf("verify %s signature: %w", role, err)
 	}
+	return nil
+}
+
+func fetchOCIArtifact(ctx context.Context, role, repository, digest string, trust Trust, format artifactFormat) ([]byte, error) {
 	repo, err := deploypath.Registries(trust.PlainHTTP)(repository)
 	if err != nil {
 		return nil, err
@@ -182,7 +188,7 @@ func fetchSigned(ctx context.Context, role, repository, digest string, trust Tru
 	if err != nil {
 		return nil, err
 	}
-	if desc.Digest.String() != digest || desc.Size > 1<<20 || desc.Size < 1 {
+	if desc.MediaType != ocispec.MediaTypeImageManifest || desc.Digest.String() != digest || desc.Size > 1<<20 || desc.Size < 1 {
 		return nil, errors.New("invalid OCI subject")
 	}
 	raw, err := content.FetchAll(ctx, repo, desc)
@@ -193,12 +199,26 @@ func fetchSigned(ctx context.Context, role, repository, digest string, trust Tru
 	if err = json.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
-	if m.ArtifactType != format.artifact || len(m.Layers) != 1 {
-		return nil, errors.New("expected an NVKE install artifact with one layer")
+	if m.SchemaVersion != 2 || len(m.Layers) != 1 {
+		return nil, fmt.Errorf("expected a single-layer OCI manifest for %s", role)
 	}
 	layer := m.Layers[0]
-	if layer.MediaType != format.layer || layer.Size < 1 || layer.Size > format.limit || !sha256Digest.MatchString(layer.Digest.String()) {
+	if layer.Size < 1 || layer.Size > format.limit || !sha256Digest.MatchString(layer.Digest.String()) || len(layer.URLs) != 0 {
 		return nil, fmt.Errorf("invalid %s layer", role)
+	}
+	// ADR-33 operators verify the file and its separate Sigstore proof before
+	// selecting this digest, just as they do for a pinned local file.
+	switch {
+	case format == manifestArtifact && m.ArtifactType == "" && m.Config.MediaType == releaseExportYAML && layer.MediaType == releaseExportYAML:
+		if m.MediaType != ocispec.MediaTypeImageManifest || !sha256Digest.MatchString(m.Config.Digest.String()) || m.Config.Size < 1 {
+			return nil, errors.New("invalid NVKR release export descriptor")
+		}
+	case m.ArtifactType == format.artifact && layer.MediaType == format.layer:
+		if err := verifyOCISignature(ctx, role, repository, digest, trust); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("unexpected OCI media types for %s", role)
 	}
 	return content.FetchAll(ctx, repo, layer)
 }

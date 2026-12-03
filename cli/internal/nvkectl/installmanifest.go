@@ -14,7 +14,7 @@ import (
 )
 
 func bindReleaseTrust(cmd *cobra.Command, t *installbundle.Trust) {
-	cmd.Flags().StringVar(&t.Key, "bundle-key", "", "Trusted cosign public key for OCI role bundles and OCI install manifests")
+	cmd.Flags().StringVar(&t.Key, "bundle-key", "", "Trusted cosign public key for OCI role bundles and legacy NVKE-signed OCI manifests")
 	cmd.Flags().StringSliceVar(&t.PlainHTTP, "bundle-plain-http", nil, "Allow HTTP for these OCI registry hosts")
 	cmd.Flags().BoolVar(&t.OfflineKey, "bundle-offline-key", false, "Verify signatures using the supplied key without a transparency log (private registry)")
 }

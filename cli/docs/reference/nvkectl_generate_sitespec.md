@@ -18,9 +18,9 @@ Generate a site spec file for a tier-0 cluster
 Write a complete site spec for "nvkectl bootstrap site" to standard output.
 
 The hosts come from a CSV so a real site can be described without repeating a
-flag per machine. With --install-manifest, supply a signed OCI reference and --bundle-key, or a file:./path@sha256:&lt;digest&gt;
-for an export already verified under your Release policy. Keep the file relative to the
-generated NVKESite. Fill in any null values under
+flag per machine. With --install-manifest, supply the digest-pinned OCI or local file
+reference verified by nvkr release export verify. Keep a local file relative to the
+generated NVKESite. Older NVKE-signed OCI manifests require --bundle-key. Fill in any null values under
 spec.install.settings before validating or bootstrapping the site.
 
 The CSV needs a header naming its columns, in any order. name and ip are
@@ -62,7 +62,7 @@ nvkectl generate sitespec <cluster-name> [flags]
 ### Options
 
 ```
-      --bundle-key string                 Trusted cosign public key for OCI role bundles and OCI install manifests
+      --bundle-key string                 Trusted cosign public key for OCI role bundles and legacy NVKE-signed OCI manifests
       --bundle-offline-key[=true|false]   Verify signatures using the supplied key without a transparency log (private registry)
       --bundle-plain-http strings         Allow HTTP for these OCI registry hosts
   -h, --help[=true|false]                 help for sitespec

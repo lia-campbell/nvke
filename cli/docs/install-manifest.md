@@ -13,7 +13,7 @@ nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub --dry-run
 nvkectl bootstrap site -f site.yaml --bundle-key publisher.pub
 ```
 
-### Using an ADR-33 file export
+### Using an ADR-33 export
 
 The proposed hosted flow uses `nvkr release verify` under the operator’s trust policy, followed by `nvkr release export verify` for the same Release, expected signer and issuer. Use the successful verifier’s output as the input to generation. From the directory where you will save `site.yaml`, the handoff would look like this once NVKR provides the export verifier:
 
@@ -25,6 +25,16 @@ export INSTALL_MANIFEST_REF="file:./install-manifest.yaml@sha256:$digest"
 ```
 
 Generate and bootstrap using the commands above. Keep the verified file beside the site, and archive it with the verification bundle. Generation resolves relative file references from the working directory. Validation, bootstrap and retry resolve them relative to the site file and check the exact bytes against the pin. The file pin protects the verified handoff from later edits. Signer and Release authorization happen in the preceding NVKR verification steps. The public key passed to `nvkectl` authenticates the role bundles in this POC.
+
+With ADR-33’s optional `push: true`, the publisher supplies two digest-pinned OCI references. Verify the Release, then verify the export using both references. After verification succeeds, use the same YAML artifact reference in `NVKESite.spec.install.manifestRef`:
+
+```bash
+nvkr release export verify --reference "$RELEASE_REF" --identity "$IDENTITY" --issuer "$ISSUER" \
+  --file "$EXPORT_OCI_REF" --bundle "$PROOF_OCI_REF" --out install-manifest.yaml &&
+  export INSTALL_MANIFEST_REF="$EXPORT_OCI_REF"
+```
+
+The CLI checks the pinned OCI manifest, requires one YAML layer with the NVKR export media type, verifies its size and digest, and parses its bytes. The separate Sigstore proof authenticates those bytes for the selected Release in the preceding NVKR step. A digest copied from an unverified source alone does not establish the publisher or Release.
 
 ### Install-time settings
 
@@ -48,7 +58,7 @@ settings:
 
 Bootstrap uses the site’s `value` when the entry is present and the release’s `default` when the entry is omitted. If NVKR omits the default, generation emits `value: null` and the operator must fill it before bootstrap. Preflight rejects an explicit null site value even when the release has a default. Fixed settings that operators never tune belong in the bundle’s Helm values.
 
-The legacy two-file command accepts `--install-manifest ./install-manifest.yaml` with each required literal supplied as a `default` in that local file. For a local file from the earlier POC, rename a binding’s `value` to `default`. With an OCI manifest reference, bootstrap verifies the manifest’s OCI signature again. With a verified file reference, it rechecks the pinned file bytes. Both paths verify the signed OCI bundles.
+The legacy two-file command accepts `--install-manifest ./install-manifest.yaml` with each required literal supplied as a `default` in that local file. For a local file from the earlier POC, rename a binding’s `value` to `default`. Older NVKE OCI manifests carry a signature on the wrapper, which the CLI verifies with `--bundle-key`. All published formats require signed OCI role bundles during bootstrap.
 
 Literal destinations on the NVKE controller chart support positive Kubernetes quantities for CPU and memory requests, a boolean for `serviceMonitor.enabled`, a number from 0 to 1 for `nodeAgent.readiness.jitter`, and a service name for `tracing.serviceName`. Names must be unique across roles. A chart destination can have one binding per role.
 

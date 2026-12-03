@@ -41,6 +41,18 @@ nvkectl version
 
 For the lab file flow, host preparation verifies the exported YAML with the public key and saves it beside the site. The environment selects the newly built CLI, node inventory, site credentials and release verification options. The working directory contains the operator inputs. The producer's signing key stays in its own directory.
 
+To exercise ADR-33 OCI delivery with that same verified lab export, set `NVKR_REPO` to an absolute path to the NVKR source checkout accessible in the guest. The following helper calls NVKR’s document writer directly. The CLI build uses its existing ORAS dependency.
+
+```bash
+publication=/root/nvke-demo-release/published
+GOWORK=off go -C "$NVKR_REPO" run "$NVKE_REPO/nvke-install-manifest-poc/demo/push-export.go" \
+  -plain-http 172.26.0.1:5123/nvke/exports/install \
+  "$publication/install-manifest.yaml" "$publication/install-manifest.sigstore.json" > export-refs.json
+export INSTALL_MANIFEST_REF=$(jq -er .file export-refs.json)
+```
+
+Use this reference in step 5. The lab uses a disposable signing key. The hosted workflow verifies the selected Release and the separate proof reference under the operator’s signer policy. [Export verification](../../cli/docs/install-manifest.md#using-an-adr-33-export)
+
 ### 5. Generate, validate and bootstrap the site
 
 ```bash

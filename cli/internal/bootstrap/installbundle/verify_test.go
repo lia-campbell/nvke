@@ -10,11 +10,17 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/opencontainers/go-digest"
+	"github.com/opencontainers/image-spec/specs-go"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	core "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -144,6 +150,69 @@ func TestNICoControllerConfiguration(t *testing.T) {
 		if err = checkNICoConfig(data); (err == nil) != tc.valid {
 			t.Fatalf("config %q: %v", tc.config, err)
 		}
+	}
+}
+
+func TestOCIExportTransport(t *testing.T) {
+	payload := []byte("test export")
+	desc := ocispec.Descriptor{MediaType: releaseExportYAML, Digest: digest.FromBytes(payload), Size: int64(len(payload))}
+	const proofType = "application/vnd.dev.sigstore.bundle.v0.3+json"
+	for _, tc := range []struct {
+		name, artifact, config, layer string
+		count                         int
+		format                        artifactFormat
+		wantError                     string
+	}{
+		{"NVKR export", "", releaseExportYAML, releaseExportYAML, 1, manifestArtifact, ""},
+		{"changed layer bytes", "", releaseExportYAML, releaseExportYAML, 1, manifestArtifact, "mismatched digest"},
+		{"proof as export", "", proofType, proofType, 1, manifestArtifact, "media types"},
+		{"extra layer", "", releaseExportYAML, releaseExportYAML, 2, manifestArtifact, "single-layer"},
+		{"wrong config", "", proofType, releaseExportYAML, 1, manifestArtifact, "media types"},
+		{"wrong layer", "", releaseExportYAML, proofType, 1, manifestArtifact, "media types"},
+		{"conflicting wrapper", manifestArtifact.artifact, releaseExportYAML, releaseExportYAML, 1, manifestArtifact, "media types"},
+		{"export as role bundle", "", releaseExportYAML, releaseExportYAML, 1, bundleArtifact, "media types"},
+		{"legacy needs signature", manifestArtifact.artifact, "", manifestArtifact.layer, 1, manifestArtifact, "--bundle-key"},
+		{"role needs signature", bundleArtifact.artifact, "", bundleArtifact.layer, 1, bundleArtifact, "--bundle-key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := ocispec.Manifest{Versioned: specs.Versioned{SchemaVersion: 2}, MediaType: ocispec.MediaTypeImageManifest, ArtifactType: tc.artifact, Config: desc}
+			m.Config.MediaType = tc.config
+			layer := desc
+			layer.MediaType = tc.layer
+			for range tc.count {
+				m.Layers = append(m.Layers, layer)
+			}
+			wrapper, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pin := digest.FromBytes(wrapper).String()
+			mux := http.NewServeMux()
+			mux.HandleFunc("/v2/test/manifests/"+pin, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", ocispec.MediaTypeImageManifest)
+				w.Header().Set("Content-Length", strconv.Itoa(len(wrapper)))
+				w.Header().Set("Docker-Content-Digest", pin)
+				_, _ = w.Write(wrapper)
+			})
+			mux.HandleFunc("/v2/test/blobs/"+desc.Digest.String(), func(w http.ResponseWriter, _ *http.Request) {
+				served := payload
+				if tc.name == "changed layer bytes" {
+					served = bytes.Repeat([]byte("x"), len(payload))
+				}
+				_, _ = w.Write(served)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			host := strings.TrimPrefix(server.URL, "http://")
+			got, err := fetchOCIArtifact(t.Context(), "test", host+"/test", pin, Trust{PlainHTTP: []string{host}}, tc.format)
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+					t.Fatalf("want %q, got %v", tc.wantError, err)
+				}
+			} else if err != nil || !bytes.Equal(got, payload) {
+				t.Fatalf("payload %q, error %v", got, err)
+			}
+		})
 	}
 }
 

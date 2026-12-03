@@ -23,8 +23,8 @@ says so when spire.trustDomain is not set, since the bootstrap and the
 controller stack install then both use the default.
 
 For NVKESite, validation checks the manifest pin and release-declared settings.
-For a signed OCI manifest, supply --bundle-key. For a file export, verify the
-Release and export before using the pinned file. Use bootstrap site --dry-run
+For an NVKR export, verify the Release and export before using its pinned OCI
+or local file reference. Older NVKE-signed OCI manifests require --bundle-key. Use bootstrap site --dry-run
 to verify and render the role bundles.
 
 With infra.provider nico, the bootstrap also reads what only its host holds:
@@ -53,7 +53,7 @@ nvkectl validate sitespec [flags]
 ```
       --allow-control-plane-without-vip[=true|false]   Permit a multi-node control plane without a VIP. Development only; bootstrap site needs the same flag.
       --bootstrap-only[=true|false]                    Also fail on what only the bootstrap host holds, as "bootstrap site" does
-      --bundle-key string                              Trusted cosign public key for OCI role bundles and OCI install manifests
+      --bundle-key string                              Trusted cosign public key for OCI role bundles and legacy NVKE-signed OCI manifests
       --bundle-offline-key[=true|false]                Verify signatures using the supplied key without a transparency log (private registry)
       --bundle-plain-http strings                      Allow HTTP for these OCI registry hosts
       --disable-mtls[=true|false]                      Check the file as "bootstrap site --disable-mtls" would: with infra.provider nico, spire.externalAddress is not required
