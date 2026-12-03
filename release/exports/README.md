@@ -4,7 +4,7 @@ This proposal gives operators one file to bootstrap a site and gives NVKR a repe
 
 | Document | Who supplies it | What the recipient does with it |
 |---|---|---|
-| [ReleaseExport](provisioned-full.yaml) | NVKE maintains a template for each provider and installation choice. | NVKR fills it from the verified Release, validates the result against the pinned install manifest schema, and signs the exported YAML. |
+| [ReleaseExport](nvkr-provisioned-full.yaml) | NVKE maintains a template for each provider and installation choice. | NVKR fills it from the verified Release, validates the result against the pinned install manifest schema, and signs the exported YAML. |
 | [NVKEInstallManifest](../../cli/schemas/v1alpha1/install-manifest.schema.yaml) | NVKR publishes the release-specific result. | The operator verifies the export. The CLI uses it to locate the seed and optional site bundles and discover which settings the operator can supply. |
 | [NVKESite](../../cli/schemas/v1alpha1/site.schema.yaml) | The operator generates or writes one site file and completes its settings. | The operator passes this file to `nvkectl bootstrap site`. It selects the verified export and describes the machines, network and identity for this site. |
 
@@ -22,8 +22,8 @@ The root NVKR Definition selects a spec according to how site nodes are supplied
 
 | Site node provider | Create site only | Create site and install management plane |
 |---|---|---|
-| Pre-provisioned hosts | [Provisioned seed](provisioned-seed.yaml) | [Provisioned full](provisioned-full.yaml) |
-| NICo-allocated hosts | [NICo seed](nico-seed.yaml) | [NICo full](nico-full.yaml) |
+| Pre-provisioned hosts | [Provisioned seed-only](nvkr-provisioned-seed-only.yaml) | [Provisioned full](nvkr-provisioned-full.yaml) |
+| NICo-allocated hosts | [NICo seed-only](nvkr-nico-seed-only.yaml) | [NICo full](nvkr-nico-full.yaml) |
 
 | ReleaseExport field | Meaning for this integration |
 |---|---|
@@ -38,8 +38,8 @@ NVKR pins both the selected spec and the output schema by source repository, rev
 
 ```yaml
 exports:
-  - name: nvke-provisioned-full
-    spec: {pin: nvke-provisioned-full}
+  - name: nvkr-provisioned-full
+    spec: {pin: nvkr-provisioned-full}
     push: true
 ```
 
@@ -47,7 +47,7 @@ Under ADR-33, CI publishes the signed YAML and its Sigstore proof as a Run artif
 
 ## Follow the Colima example
 
-1. Start with the [recorded bundle repositories and digests](testdata/colima/release-outputs.json). The [Colima full export spec](testdata/colima/colima-full.yaml) supplies the lab’s `250m` CPU default. NVKR would fill the four `$from` references using the recorded facts.
+1. Start with the [recorded bundle repositories and digests](testdata/colima/release-outputs.json). The [Colima full export spec](testdata/colima/nvkr-colima-full.yaml) supplies the lab’s `250m` CPU default. NVKR would fill the four `$from` references using the recorded facts.
 2. Compare the [full install manifest](testdata/colima/install-manifest.yaml) with the [seed-only install manifest](testdata/colima/seed-only.yaml). Both reference the same seed bundle. The full example adds the management-plane bundle and its settings.
 3. Open the [operator’s three-node site file](testdata/colima/site.yaml). Its relative `manifestRef` resolves to the full manifest alongside it. The file pins those exact bytes and supplies `250m` for the named setting `controllerCPURequest`.
 

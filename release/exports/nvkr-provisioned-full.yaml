@@ -3,7 +3,7 @@
 
 apiVersion: nvkr.dev/release-export/v1
 kind: ReleaseExport
-name: nvke-nico-full
+name: nvkr-provisioned-full
 schema:
   pin: nvke-install-schema
 output:
@@ -13,7 +13,7 @@ template:
   kind: NVKEInstallManifest
   metadata:
     name: nvke
-  siteNodeProvider: nico
+  siteNodeProvider: provisioned
   seed:
     deploymentTool: helmfile
     location: {$from: /outputs/nvke-seed-bundle/ociURL}

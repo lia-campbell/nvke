@@ -3,7 +3,7 @@
 
 apiVersion: nvkr.dev/release-export/v1
 kind: ReleaseExport
-name: nvke-colima-full
+name: nvkr-colima-full
 schema:
   pin: nvke-install-schema
 output:
