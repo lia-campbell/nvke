@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: Release contract produced by NVKR. It identifies the verified deployment bundles for this
-  bootstrap variant and declares which site inputs the CLI may pass into them. One export can serve multiple
-  sites.
+description: Release manifest for installing the NVKE controller stack. Any tool that implements this
+  contract can produce it. It selects the infrastructure provider for site nodes, identifies the deployment
+  bundles, and declares which site inputs the CLI may pass to them. One manifest can serve multiple sites.
 type: object
 additionalProperties: false
-required: [apiVersion, kind, metadata, siteNodeProvider, seed]
+required: [apiVersion, kind, metadata, siteInfraProvider, seed]
 properties:
   apiVersion:
     description: Selects the NVKE schema version used to interpret this document. The deployer and the
@@ -27,10 +27,10 @@ properties:
         description: Release-defined name of this install manifest, for example nvke. The operator names
           the Kubernetes site separately in NVKESite.metadata.name.
         $ref: '#/$defs/name'
-  siteNodeProvider:
-    description: Infrastructure provider for the site cluster control-plane machines. The effective provider
-      in NVKESite must match. A provisioned seed uses existing nodes. A NICo seed allocates machines through
-      CAPNICo.
+  siteInfraProvider:
+    description: Infrastructure provider for the site nodes. This field determines which inputs bootstrap
+      requires from NVKESite. For provisioned, supply existing nodes in spec.cluster.nodes. For nico,
+      supply allocation settings in spec.infra.nico so CAPNICo can allocate the nodes.
     enum: [provisioned, nico]
   seed:
     description: Required bundle installed on the temporary bootstrap cluster. Its controllers provision

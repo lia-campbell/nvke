@@ -13,7 +13,7 @@ template:
   kind: NVKEInstallManifest
   metadata:
     name: nvke
-  siteNodeProvider: nico
+  siteInfraProvider: nico
   seed:
     deploymentTool: helmfile
     location: {$from: /outputs/nvke-seed-bundle/ociURL}

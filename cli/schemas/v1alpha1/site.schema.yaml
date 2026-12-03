@@ -37,8 +37,8 @@ properties:
           using the provisioned provider.
         $ref: '#/$defs/cluster'
       infra:
-        description: Selects how bootstrap obtains the site control-plane machines. Omit this section to
-          use pre-provisioned nodes.
+        description: Site-specific configuration for the infrastructure provider selected by the referenced
+          install manifest. Supply the nico block when that manifest selects nico.
         $ref: '#/$defs/infra'
       spire:
         description: Workload identity configuration shared by bootstrap and the site. Establish the trust
@@ -67,10 +67,10 @@ properties:
         required: [manifestRef]
         properties:
           manifestRef:
-            description: Immutable reference to the NVKR export verified by the operator. For file:./path@sha256:<hex>,
-              the path is relative to this site file and the digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>,
-              use the OCI manifest digest of the YAML artifact. NVKR verifies release provenance before
-              this reference is used.
+            description: Immutable reference to the NVKEInstallManifest verified under the operator’s
+              trust policy. For file:./path@sha256:<hex>, the path is relative to this site file and the
+              digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
+              manifest digest of the YAML artifact.
             type: string
             pattern: ^(oci://[^/@\s]+/[^@:\s]+|file:\./((?!\.{1,2}/)[a-zA-Z0-9._-]+/)*(?!\.{1,2}@)[a-zA-Z0-9._-]+)@sha256:[0-9a-f]{64}$
           settings:
@@ -104,8 +104,9 @@ $defs:
     additionalProperties: false
     properties:
       nodes:
-        description: Pre-provisioned site control-plane machines. Supply an odd, nonzero number and a unique
-          name and address for each. With NICo allocation, omit the node inventory and set infra.nico.controlPlane.count.
+        description: Inventory required when the install manifest selects provisioned. Supply an odd,
+          nonzero number of site nodes with unique names and addresses. When the manifest selects nico,
+          omit this inventory and set spec.infra.nico.controlPlane.count.
         type: array
         items:
           type: object
@@ -236,14 +237,9 @@ $defs:
     type: object
     additionalProperties: false
     properties:
-      provider:
-        description: Select provisioned to use the hosts in spec.cluster.nodes or nico to allocate the
-          site control plane through CAPNICo. The default is provisioned. The selected release must support
-          the same provider.
-        enum: [provisioned, nico]
       nico:
-        description: Existing NICo environment and allocation request for the site cluster’s own machines.
-          Supply this block for the nico provider. Pass NICo credentials separately.
+        description: Existing NICo environment and allocation request for the site nodes. Required when
+          the install manifest selects nico. Omit for provisioned sites. Pass NICo credentials separately.
         type: object
         additionalProperties: false
         required: [orgID, remote, controlPlane, releases]
@@ -334,22 +330,6 @@ $defs:
                     minItems: 1
                   vpcPrefixIDs:
                     maxItems: 0
-    if:
-      required: [provider]
-      properties:
-        provider:
-          const: nico
-    then:
-      required: [nico]
-    else:
-      if:
-        required: [provider]
-        properties:
-          provider:
-            const: provisioned
-      then:
-        not:
-          required: [nico]
   ids:
     description: List of UUIDs referring to existing NICo resources.
     type: array

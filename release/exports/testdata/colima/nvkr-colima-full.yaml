@@ -13,7 +13,7 @@ template:
   kind: NVKEInstallManifest
   metadata:
     name: nvke
-  siteNodeProvider: provisioned
+  siteInfraProvider: provisioned
   seed:
     deploymentTool: helmfile
     location: {$from: /outputs/nvke-seed-bundle/ociURL}
