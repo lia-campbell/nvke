@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/installbundle"
 	"github.com/dsx-ai-factory/nvke/cli/internal/bootstrap/sitespec"
 	"github.com/dsx-ai-factory/nvke/cli/internal/oidckubeconfig"
 	"github.com/dsx-ai-factory/nvke/cli/internal/util"
@@ -28,8 +29,10 @@ func newGenerateCmd() *cobra.Command {
 
 // generateSiteSpecOptions holds the flag values for "generate sitespec".
 type generateSiteSpecOptions struct {
-	nodes string
-	sets  []string
+	manifest string
+	trust    installbundle.Trust
+	nodes    string
+	sets     []string
 }
 
 func newGenerateSiteSpecCmd() *cobra.Command {
@@ -41,9 +44,10 @@ func newGenerateSiteSpecCmd() *cobra.Command {
 		Long: `Write a complete site spec for "nvkectl bootstrap site" to standard output.
 
 The hosts come from a CSV so a real site can be described without repeating a
-flag per machine. The output needs no editing: every field is validated before
-anything is written, so a file this command produces is a file bootstrap site
-accepts.
+flag per machine. With --install-manifest, supply the digest-pinned OCI or local file
+reference verified by nvkr release export verify. Keep a local file relative to the
+generated NVKESite. Older NVKE-signed OCI manifests require --bundle-key. Fill in any null values under
+spec.install.settings before validating or bootstrapping the site.
 
 The CSV needs a header naming its columns, in any order. name and ip are
 required; tpm_ek_thumbprint is optional per row and enables TPM attestation for
@@ -76,6 +80,8 @@ carries a value nobody typed.`,
 		},
 	}
 
+	bindReleaseTrust(cmd, &opts.trust)
+	cmd.Flags().StringVar(&opts.manifest, "install-manifest", "", "Digest-pinned OCI manifest or verified file:./path@sha256:<digest> for this site")
 	cmd.Flags().StringVar(&opts.nodes, "nodes", "",
 		"Path to the node CSV, or '-' to read standard input (required)")
 	_ = cmd.MarkFlagRequired("nodes")
@@ -96,7 +102,24 @@ func runGenerateSiteSpec(cmd *cobra.Command, clusterName string, opts *generateS
 		return err
 	}
 
-	rendered, err := spec.Render()
+	var rendered []byte
+	if opts.manifest != "" {
+		spec.Install = &sitespec.SiteInstall{ManifestRef: opts.manifest}
+		m, e := readInstallManifest(cmd.Context(), spec, "", opts.trust)
+		if e != nil {
+			return e
+		}
+		spec.Install.Settings, e = m.SiteSettings()
+		if e != nil {
+			return e
+		}
+		rendered, err = spec.RenderSite(*spec.Install)
+	} else {
+		if opts.trust.Key != "" || opts.trust.OfflineKey || len(opts.trust.PlainHTTP) > 0 {
+			return fmt.Errorf("bundle trust flags require --install-manifest")
+		}
+		rendered, err = spec.Render()
+	}
 	if err != nil {
 		return err
 	}

@@ -72,12 +72,17 @@ nvkectl bootstrap site [flags]
 
 ```
       --allow-control-plane-without-vip[=true|false]   Permit a multi-node control plane without a VIP and enable the override in the temporary NVKE controller. Development only; replacing the initializing node can break API access.
+      --allow-unsigned-local-bundles[=true|false]      Allow digest-checked unsigned file bundles for local development
       --arch string                                    Architecture of the release artifact to use, linux/amd64 or linux/arm64; default: the bootstrap host's, since the bootstrap CAPNICo runs in its Kind cluster. Only with --release.
+      --bundle-key string                              Trusted cosign public key for OCI role bundles and legacy NVKE-signed OCI manifests
+      --bundle-offline-key[=true|false]                Verify signatures using the supplied key without a transparency log (private registry)
+      --bundle-plain-http strings                      Allow HTTP for these OCI registry hosts
       --diagnostics-dir string                         Directory a failed bootstrap writes cluster diagnostics to before tearing the cluster down. With --verbose a successful bootstrap writes them too. Overrides NVKECTL_BOOTSTRAP_DIAGNOSTICS_DIR. (default "cluster-diagnostics")
       --disable-mtls[=true|false]                      Stand the site up without SPIFFE: no SPIRE, and the controller dials node agents in plaintext. The agents must be running with --disable-mtls too. Development only.
       --dry-run[=true|false]                           Load and validate the site spec and print it, but do not dispatch any workflow
       --encryption-key-out string                      Where to write the finished cluster's etcd encryption key, as a Secret manifest (default: <clusterName>-etcd-encryption-key.json in the working directory)
   -h, --help[=true|false]                              help for site
+      --install-manifest string                        Local NVKEInstallManifest for legacy site specs. NVKESite supplies spec.install.manifestRef instead
       --keep-bootstrap-cluster[=true|false]            Leave the ephemeral bootstrap Kind cluster running after the command exits, for debugging
       --kubeconfig-out string                          Where to write the finished cluster's admin breakglass kubeconfig (default: <clusterName>.kubeconfig in the working directory)
       --nvke-controller-image string                   NVKE controller image to deploy (overrides NVKECTL_NVKE_CONTROLLER_IMAGE and the manifest default)
@@ -85,7 +90,8 @@ nvkectl bootstrap site [flags]
       --otlp-insecure[=true|false]                     Send to --otlp-endpoint without TLS; requires --otlp-endpoint
       --provisioned-provider-image string              Provisioned-provider image to deploy (overrides NVKECTL_CAPI_PROVISIONED_IMAGE and the manifest default)
       --release string                                 NVKR release description whose capnico-controller artifact replaces the bootstrap CAPNICo image with its pinned digest, as "render deploy-path --release" does for the management cluster's CAPNICo. The release description is not verified: run "nvkr release verify" on the same reference first. Only with infra.provider nico.
-  -f, --sitespec string                                Path to the site spec YAML file (required)
+      --resume-site-bundle[=true|false]                Retry the verified site bundle on the previously bootstrapped site
+  -f, --sitespec string                                Path to the NVKESite or legacy site spec YAML file (required)
       --timeout duration                               How long to wait for the cluster to finish provisioning, which includes every control plane node joining. Overrides NVKECTL_BOOTSTRAP_CLUSTER_TIMEOUT. (default 30m0s)
 ```
 

@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: NVKE Install Manifest v1alpha1
+type: object
+additionalProperties: false
+required: [apiVersion, kind, metadata, siteNodeProvider, seed]
+properties:
+  apiVersion: {const: nvke.nvidia.com/v1alpha1}
+  kind: {const: NVKEInstallManifest}
+  metadata:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: {$ref: '#/$defs/name'}
+  siteNodeProvider: {enum: [provisioned, nico]}
+  seed:
+    allOf:
+      - {$ref: '#/$defs/bundle'}
+      - properties:
+          installTimeSettings:
+            not: {contains: {properties: {from: {const: site.controlPlaneEndpoint}}}}
+  managementPlane: {$ref: '#/$defs/bundle'}
+$defs:
+  name: {type: string, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
+  digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+  bundle:
+    type: object
+    additionalProperties: false
+    required: [deploymentTool, location, digest]
+    properties:
+      deploymentTool: {const: helmfile}
+      location: {type: string, pattern: '^(oci://[^@ ]+/[^@: ]+|file:\./[a-zA-Z0-9._-]+\.tar\.gz)$'}
+      digest: {$ref: '#/$defs/digest'}
+      bundleInfo: {type: string, pattern: '^[a-zA-Z0-9._/-]+\.yaml$'}
+      installTimeSettings:
+        type: array
+        uniqueItems: true
+        items:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [from, name, type, to]
+              properties:
+                from: {const: constant}
+                name: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,62}$'}
+                type: {enum: [quantity, boolean, fraction, string]}
+                to:
+                  type: object
+                  additionalProperties: false
+                  required: [component, path]
+                  properties:
+                    component: {const: nvke-controller}
+                    path: {type: string}
+                default: {description: Release default used when the site omits this setting.}
+              oneOf:
+                - properties:
+                    type: {const: quantity}
+                    to: {properties: {path: {enum: [resources.requests.cpu, resources.requests.memory]}}}
+                    default: {type: [string, 'null']}
+                - properties:
+                    type: {const: boolean}
+                    to: {properties: {path: {const: serviceMonitor.enabled}}}
+                    default: {type: [boolean, 'null']}
+                - properties:
+                    type: {const: fraction}
+                    to: {properties: {path: {const: nodeAgent.readiness.jitter}}}
+                    default: {type: [number, 'null'], minimum: 0, maximum: 1}
+                - properties:
+                    type: {const: string}
+                    to: {properties: {path: {const: tracing.serviceName}}}
+                    default: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
+            - const: {from: clusterName, to: {component: spire, path: global.spire.clusterName}}
+            - const: {from: spire.trustDomain, to: {component: spire, path: global.spire.trustDomain}}
+            - const: {from: spire.trustDomain, to: {component: nvke-controller, path: spiffe.trustDomain}}
+            - const: {from: site.controlPlaneEndpoint, to: {component: nvke-controller, path: spiffe.spire.serverAddress}}

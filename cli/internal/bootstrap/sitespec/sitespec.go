@@ -150,6 +150,8 @@ func SupportedCNIs() []string {
 
 // SiteSpec is the declarative bootstrap input file.
 type SiteSpec struct {
+	// Install is present when the input is a versioned NVKESite.
+	Install *SiteInstall `yaml:"-"`
 	// ClusterName is the name of the Kubernetes cluster to create.
 	ClusterName string `yaml:"clusterName"`
 	// Infra selects where the cluster's machines come from and holds what that
@@ -414,8 +416,12 @@ func load(path string, withCA bool, options ...LoadOption) (*SiteSpec, error) {
 		option(&opts)
 	}
 	v := newInventoryViper()
-	v.SetConfigFile(path)
-	if err := v.ReadInConfig(); err != nil {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read site spec file %s: %w", path, err)
+	}
+	install, err := readSite(data, v)
+	if err != nil {
 		return nil, fmt.Errorf("read site spec file %s: %w", path, err)
 	}
 
@@ -446,6 +452,7 @@ func load(path string, withCA bool, options ...LoadOption) (*SiteSpec, error) {
 	if err := v.Unmarshal(&inv, useYAMLTags, decodeTextValues, rejectUnknownFields); err != nil {
 		return nil, fmt.Errorf("site spec file %s: %w", path, err)
 	}
+	inv.Install = install
 	if abs, err := filepath.Abs(path); err == nil {
 		inv.dir = filepath.Dir(abs)
 	}

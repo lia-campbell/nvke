@@ -6,7 +6,7 @@
 # Source it; it defines functions only.
 #
 # The caller sets BGP_CONTAINER, FRR_IMAGE, BGP_FILES_DIR, BGP_RENDER_DIR,
-# CONTROL_PLANE_VIP and NODE_NETWORK, and defines log, defer and wait_until.
+# CONTROL_PLANE_VIP and NODE_NETWORK, and defines log. The caller owns speaker teardown.
 # FRR runs on the host's network namespace, so it is the node network's default
 # gateway, which is where kube-vip looks for its peer.
 
@@ -64,7 +64,6 @@ start_bgp_speaker() {
 
   # Host networking lets zebra install routes used by both nerdctl bridges.
   # Capabilities match controller/hack/bgp-containers/up.sh.
-  defer teardown_bgp_speaker
   nerdctl run -d --name "${BGP_CONTAINER}" \
     --net host \
     --cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add NET_BIND_SERVICE \
@@ -73,7 +72,12 @@ start_bgp_speaker() {
     -v "${BGP_RENDER_DIR}/daemons:/etc/frr/daemons" \
     "${FRR_IMAGE}" >/dev/null || { log "FAIL: could not start the FRR BGP speaker"; return 1; }
 
-  if ! wait_until 30 1 nerdctl exec "${BGP_CONTAINER}" vtysh -c 'show version' >/dev/null 2>&1; then
+  local attempt
+  for ((attempt=0; attempt<30; attempt++)); do
+    nerdctl exec "${BGP_CONTAINER}" vtysh -c 'show version' >/dev/null 2>&1 && break
+    sleep 1
+  done
+  if ! nerdctl exec "${BGP_CONTAINER}" vtysh -c 'show version' >/dev/null 2>&1; then
     log "FAIL: FRR (${BGP_CONTAINER}) did not become ready within 30s"
     nerdctl logs "${BGP_CONTAINER}" 2>&1 | sed 's/^/  /' || true
     return 1

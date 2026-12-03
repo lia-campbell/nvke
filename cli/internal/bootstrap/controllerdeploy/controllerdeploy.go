@@ -783,7 +783,7 @@ func (e *Engine) Deploy(ctx context.Context, kubeconfigPath string, cfg Config) 
 	// The chart installed the release CRDs, so the manifests can be applied now,
 	// before the site cluster is created.
 	if cfg.NicoInfrastructure {
-		if err := e.applyReleases(ctx, kubeconfigPath, cfg.ReleasesPath); err != nil {
+		if err := e.ApplyReleases(ctx, kubeconfigPath, cfg.ReleasesPath); err != nil {
 			return err
 		}
 	}
@@ -833,9 +833,9 @@ func (e *Engine) applyTenantCredentials(ctx context.Context, kubeconfigPath stri
 	return nil
 }
 
-// applyReleases applies the MachineImage and ClusterRelease manifests at path,
+// ApplyReleases applies the MachineImage and ClusterRelease manifests at path,
 // a file or a directory, so the controller can resolve an release from them.
-func (e *Engine) applyReleases(ctx context.Context, kubeconfigPath, path string) error {
+func (e *Engine) ApplyReleases(ctx context.Context, kubeconfigPath, path string) error {
 	e.log.Info("applying the release manifests", "path", path)
 	if out, err := e.Runner.Run(ctx, "kubectl", "--kubeconfig", kubeconfigPath,
 		"apply", "--server-side", "--force-conflicts", "-f", path); err != nil {
