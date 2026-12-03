@@ -84,14 +84,12 @@ def render(spec_file, outputs):
     return rendered
 
 
-def publish(stage, registry):
+def publish(stage, registry, full_spec=None):
     local = yaml.safe_load((stage / "install-manifest.yaml").read_bytes())
     provider = local["siteNodeProvider"]
     if provider not in ("provisioned", "nico"):
         raise ValueError("unknown site node provider")
-    full = EXPORTS / f"{provider}-full.yaml"
-    if provider == "provisioned" and "lab-storage" in local["managementPlane"]["components"]:
-        full = POC / "demo/exports/colima-full.yaml"
+    full = full_spec or EXPORTS / f"{provider}-full.yaml"
     outputs = {}
     for role in ("seed", "site"):
         receipt = json.loads((stage / f"{role}.json").read_bytes())
@@ -101,9 +99,14 @@ def publish(stage, registry):
     (stage / "release-outputs.json").write_text(json.dumps(outputs, indent=2) + "\n")
     for spec, filename in [(full, "install-manifest.yaml"), (EXPORTS / f"{provider}-seed.yaml", "seed-only.yaml")]:
         rendered = render(spec, outputs)
-        for field, descriptor in yaml.safe_load(rendered).items():
+        manifest = yaml.safe_load(rendered)
+        if ("managementPlane" in manifest) != (filename == "install-manifest.yaml"):
+            raise ValueError(f"{spec.name}: unexpected bundle roles")
+        if manifest["siteNodeProvider"] != provider:
+            raise ValueError(f"{spec.name}: siteNodeProvider differs from packaged input")
+        for field, descriptor in manifest.items():
             if field in ("seed", "managementPlane"):
-                for key in ("components", "installTimeSettings", "deploymentTool"):
+                for key in ("installTimeSettings", "deploymentTool"):
                     if descriptor[key] != local[field][key]:
                         raise ValueError(f"{spec.name}: {field}.{key} differs from packaged input")
         (stage / filename).write_text(rendered)

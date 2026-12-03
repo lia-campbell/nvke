@@ -21,37 +21,19 @@ properties:
       - properties:
           installTimeSettings:
             not: {contains: {properties: {from: {const: site.controlPlaneEndpoint}}}}
-  managementPlane:
-    allOf:
-      - {$ref: '#/$defs/bundle'}
-      - {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}
-if: {properties: {siteNodeProvider: {const: provisioned}}}
-then: {properties: {seed: {properties: {components: {required: [provisioned-provider], not: {required: [capnico]}}}}}}
-else: {properties: {seed: {properties: {components: {required: [capnico], not: {required: [provisioned-provider]}}}}}}
+  managementPlane: {$ref: '#/$defs/bundle'}
 $defs:
   name: {type: string, pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'}
   digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
   bundle:
     type: object
     additionalProperties: false
-    required: [deploymentTool, location, digest, components]
+    required: [deploymentTool, location, digest]
     properties:
       deploymentTool: {const: helmfile}
       location: {type: string, pattern: '^(oci://[^@ ]+/[^@: ]+|file:\./[a-zA-Z0-9._-]+\.tar\.gz)$'}
       digest: {$ref: '#/$defs/digest'}
       bundleInfo: {type: string, pattern: '^[a-zA-Z0-9._/-]+\.yaml$'}
-      components:
-        type: object
-        required: [cert-manager, capi-core, capi-bootstrap, capi-control-plane, spire-crds, spire, nvke-controller, postgres, temporal]
-        not: {anyOf: [{required: [nico-sim]}, {required: [nico-simulator]}]}
-        propertyNames: {$ref: '#/$defs/name'}
-        additionalProperties:
-          type: object
-          additionalProperties: false
-          required: [chart]
-          properties:
-            chart: {type: string, pattern: '^\./[a-zA-Z0-9._/-]+\.tgz$'}
-            digest: {$ref: '#/$defs/digest', deprecated: true, description: Optional archive pin from earlier manifests.}
       installTimeSettings:
         type: array
         uniqueItems: true

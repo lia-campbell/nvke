@@ -23,11 +23,7 @@ expect_failure() {
 }
 "$dir/bootstrap-colima.sh" --dry-run > "$scratch/default.log" 2>&1
 COSIGN_PASSWORD='' cosign generate-key-pair --output-key-prefix "$scratch/untrusted" > "$scratch/signer.log" 2>&1
-if [[ ${INSTALL_MANIFEST_REF:?} == file:* ]]; then
-  BUNDLE_KEY="$scratch/untrusted.pub" expect_failure 'verify seed signature'
-else
-  BUNDLE_KEY="$scratch/untrusted.pub" expect_failure 'verify install manifest signature'
-fi
+BUNDLE_KEY="$scratch/untrusted.pub" expect_failure 'signature'
 # Exercise site overrides and the local-manifest entry point.
 python3 - "${PUBLISHED_DIR:?}" "$scratch" <<'PY'
 import copy, pathlib, sys, yaml
@@ -51,11 +47,12 @@ for b in open_inputs["managementPlane"]["installTimeSettings"]:
     if b.get("name") == "controllerCPURequest":
         del b["default"]
 (scratch / "open.yaml").write_text(yaml.safe_dump(open_inputs))
-for case in ("bad-site-path", "bad-site-subject"):
+for case in ("wrong-site-bundle", "bad-site-subject"):
     fixture = copy.deepcopy(manifest)
     target = fixture["managementPlane"]
-    if case == "bad-site-path":
-        target["components"]["capnico"]["chart"] = "./charts/wrong.tgz"
+    if case == "wrong-site-bundle":
+        target["location"] = manifest["seed"]["location"]
+        target["digest"] = manifest["seed"]["digest"]
     else:
         target["digest"] = "sha256:" + "0" * 64
     (scratch / case).write_text(yaml.safe_dump(fixture))
@@ -64,9 +61,9 @@ for mode in override inherit; do
   SITE_FILE="$scratch/$mode.yaml" "$dir/bootstrap-colima.sh" --dry-run > "$scratch/$mode.log" 2>&1
 done
 SITE_FILE="$scratch/null.yaml" expect_failure 'controllerCPURequest" requires a value'
-expect_failure 'choose one install source' --install-manifest "$scratch/bad-site-path"
+expect_failure 'choose one install source' --install-manifest "$scratch/wrong-site-bundle"
 SITE_FILE="$scratch/legacy.yaml" "$dir/bootstrap-colima.sh" --dry-run --install-manifest "$PUBLISHED_DIR/install-manifest.yaml" > "$scratch/local.log" 2>&1
 SITE_FILE="$scratch/legacy.yaml" expect_failure 'controllerCPURequest" requires a value' --install-manifest "$scratch/open.yaml"
-SITE_FILE="$scratch/legacy.yaml" expect_failure 'mismatched component site/capnico' --install-manifest "$scratch/bad-site-path"
+SITE_FILE="$scratch/legacy.yaml" expect_failure 'site bundle must exclude release "provisioned-provider"' --install-manifest "$scratch/wrong-site-bundle"
 SITE_FILE="$scratch/legacy.yaml" expect_failure 'site preflight' --install-manifest "$scratch/bad-site-subject"
-echo "Signed full, seed-only and local defaulted manifests passed. Open literals, untrusted signatures, conflicting sources and corrupt descriptors failed before kind."
+echo "Signed full, seed-only and local defaulted manifests passed. Open literals, untrusted signatures, conflicting sources and invalid site bundles failed before kind."

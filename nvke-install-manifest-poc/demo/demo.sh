@@ -103,7 +103,7 @@ publish() {
   if [[ ! -e $COSIGN_KEY ]]; then cosign generate-key-pair --output-key-prefix "$release/signer/publisher"; fi
   export NVKE_INSTALL_PLAIN_HTTP=1 NVKE_INSTALL_OFFLINE_KEY=1
   export NVKE_INSTALL_REGISTRY="$registry/nvke" NVKE_INSTALL_TAG=colima
-  "$producer/publish.sh" "$release" "$release/published"
+  "$producer/publish.sh" "$release" "$release/published" "$dir/exports/colima-full.yaml"
   log "Operator inputs: $(cat "$release/published/install-manifest.ref") and $release/signer/publisher.pub"
 }
 

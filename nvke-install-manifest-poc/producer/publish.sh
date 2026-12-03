@@ -7,6 +7,7 @@ set -euo pipefail
 producer=$(cd "$(dirname "$0")" && pwd)
 out=$(cd "${1:?bundle directory}" && pwd)
 dest=${2:?manifest output directory}
+full_spec=${3:+$(realpath "$3")}
 registry=${NVKE_INSTALL_REGISTRY:?destination registry/repository prefix}
 key=${COSIGN_KEY:?signing key path or KMS URI}
 mkdir -p "$dest"
@@ -40,11 +41,11 @@ for role in seed site; do
   digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' "$stage/$role.json")
   cosign sign "${signing[@]}" "$repository@$digest"
 done
-PYTHONPATH="$producer" python3 - "$stage" "$registry" <<'PYEXPORT'
+PYTHONPATH="$producer" python3 - "$stage" "$registry" "$full_spec" <<'PYEXPORT'
 from pathlib import Path
 import sys
 from export_preview import publish
-publish(Path(sys.argv[1]), sys.argv[2])
+publish(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]) if sys.argv[3] else None)
 PYEXPORT
 for variant in install-manifest seed-only; do
   blob_signing=(--yes --key "$key" --new-bundle-format)

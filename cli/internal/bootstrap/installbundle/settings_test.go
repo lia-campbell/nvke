@@ -74,7 +74,7 @@ func TestLiteralScalarTypes(t *testing.T) {
 		b := Binding{From: "constant", Name: "example", Type: test.kind, Default: test.value}
 		b.To.Component, b.To.Path = "nvke-controller", test.path
 		m.Seed.Settings = append(m.Seed.Settings, b)
-		err = m.Seed.validate("seed", "provisioned")
+		err = m.Seed.validate("seed")
 		if (err == nil) != test.valid {
 			t.Errorf("%s = %#v: %v", test.path, test.value, err)
 			continue
@@ -147,7 +147,7 @@ func TestReleaseLiteralDefaultsAndConflicts(t *testing.T) {
 	duplicate := *b
 	duplicate.Name = "other"
 	m.ManagementPlane.Settings = append(m.ManagementPlane.Settings, duplicate)
-	if err = m.ManagementPlane.validate("site", "provisioned"); err == nil {
+	if err = m.ManagementPlane.validate("site"); err == nil {
 		t.Error("accepted duplicate target")
 	}
 }

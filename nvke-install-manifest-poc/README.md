@@ -25,7 +25,7 @@ NVKE_INSTALL_REGISTRY="$registry/nvke" NVKE_INSTALL_TAG="$RELEASE_NAME" COSIGN_K
   nvke-install-manifest-poc/producer/publish.sh "$archives" "$published"
 ```
 
-The producer signs each role bundle, records its OCI repository and subject digest, then fills the selected NVKE export spec with those two facts per role. It checks the result against the CLI-owned schema and the packaged component and settings inventory. Full and seed-only files are signed with a disposable key for the Colima test. Hosted ADR-33 keyless signing, Release-bound in-toto attestations and identity/issuer checks belong to NVKR. [Production export specs](../release/exports/) · [Colima full spec](demo/exports/colima-full.yaml)
+The producer signs each role bundle, records its OCI repository and subject digest, then fills the selected NVKE export spec with those two facts per role. It checks the result against the CLI-owned schema and the packaged install settings. Full and seed-only files are signed with a disposable key for the Colima test. Hosted ADR-33 keyless signing, Release-bound in-toto attestations and identity/issuer checks belong to NVKR. [Production export specs](../release/exports/) · [Colima full spec](demo/exports/colima-full.yaml)
 
 File delivery is the default. The publisher emits the YAML, a detached Sigstore bundle and a `file:./…@sha256:…` reference. The lab also supports signed OCI manifest references with `NVKE_INSTALL_PUBLISH_MANIFEST_OCI=1`. In either mode the seed and site software bundles come from OCI. Distribute the trusted public verification key independently.
 

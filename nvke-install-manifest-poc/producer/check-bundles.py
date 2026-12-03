@@ -9,15 +9,16 @@ import tarfile
 import tempfile
 import yaml
 
+from assemble import helmfile_states, local_file, qualify_releases, vendored_chart
+
 CLUSTER_SCOPED = {"Namespace","ClusterRole","ClusterRoleBinding","CustomResourceDefinition",
                   "MutatingWebhookConfiguration","ValidatingWebhookConfiguration","StorageClass",
                   "APIService","PriorityClass","CSIDriver","ClusterIssuer","ClusterSPIFFEID"}
 
 out = Path(sys.argv[1])
 manifest = yaml.safe_load((out / "install-manifest.yaml").read_bytes())
-seed_provider = {"provisioned": "provisioned-provider", "nico": "capnico"}[manifest["siteNodeProvider"]]
 
-for role, provider in (("seed", seed_provider), ("site", "capnico")):
+for role in ("seed", "site"):
     with tempfile.TemporaryDirectory() as d:
         root=Path(d)
         with tarfile.open(Path(sys.argv[1])/(role+".tar.gz")) as tf:
@@ -25,13 +26,16 @@ for role, provider in (("seed", seed_provider), ("site", "capnico")):
         owners={}
         releases=set()
         nico_enabled = False
-        for state in sorted(root.glob("level-*.yaml")):
+        for state in helmfile_states(root):
             for r in yaml.safe_load(state.read_bytes())["releases"]:
+                if r["name"] in releases:
+                    raise SystemExit(f"{role}: duplicate release {r['name']}")
                 releases.add(r["name"])
                 ns=r["namespace"]
-                args=["helm","template",r["name"],r["chart"],"--namespace",ns]
+                chart = vendored_chart(root, r["chart"])
+                args=["helm","template",r["name"],str(chart),"--namespace",ns]
                 for values in r["values"]:
-                    args+=["--values",values]
+                    args+=["--values",str(local_file(root, values))]
                 for obj in yaml.safe_load_all(subprocess.check_output(args,cwd=root)):
                     if not obj: continue
                     meta=obj.get("metadata",{})
@@ -46,9 +50,9 @@ for role, provider in (("seed", seed_provider), ("site", "capnico")):
                     if name and key in owners and owners[key]!=r["name"]:
                         raise SystemExit(f"{role}: {key} owned by both {owners[key]} and {r['name']}")
                     owners[key]=r["name"]
+        provider = qualify_releases(role, manifest["siteNodeProvider"], releases)
         if provider == "capnico" and not nico_enabled:
             raise SystemExit(f"{role}: CAPNICo requires active NVKE NICo controllers and the nico provider")
-        required={"cert-manager","capi-core","capi-bootstrap","capi-control-plane",provider,"nvke-controller"}
-        if not required<=releases or ({"provisioned-provider","capnico"}-{provider})&releases or any("nico-sim" in x for x in releases):
-            raise SystemExit(f"{role}: invalid component set: {releases}")
+        if any("nico-sim" in name for name in releases):
+            raise SystemExit(f"{role}: simulator must be installed separately")
         print(role,len(releases),"releases,",len(owners),"objects")

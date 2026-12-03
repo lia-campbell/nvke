@@ -17,18 +17,6 @@ import (
 	syaml "k8s.io/apimachinery/pkg/util/yaml"
 )
 
-// These workloads are checked in the rendered chart, before a seed exists.
-// The chart archive identity alone cannot distinguish an empty or disabled controller.
-var requiredResources = map[string]string{
-	"cert-manager": "Deployment/cert-manager", "capi-core": "Deployment/capi-controller-manager",
-	"capi-bootstrap":       "Deployment/capi-kubeadm-bootstrap-controller-manager",
-	"capi-control-plane":   "Deployment/capi-kubeadm-control-plane-controller-manager",
-	"provisioned-provider": "Deployment/provisioned-controller-manager", "capnico": "Deployment/controller-manager",
-	"nvke-controller": "Deployment/nvke-controller", "postgres": "Deployment/postgres-postgresql",
-	"spire": "StatefulSet/spire-server", "temporal": "Deployment/temporal-frontend",
-	"spire-crds": "CustomResourceDefinition/clusterspiffeids.spire.spiffe.io",
-}
-
 func (b *Verified) ValidateRender(ctx context.Context, i Inputs) error {
 	for _, l := range b.levels {
 		for _, r := range l.releases {
@@ -81,9 +69,9 @@ func (b *Verified) renderRelease(ctx context.Context, r release, i Inputs) error
 	if e = cmd.Start(); e != nil {
 		return e
 	}
-	expected := requiredResources[r.Name]
+	expected := b.requiredWorkloads[r.Name]
 	found := false
-	_, usesNICo := b.descriptor.Components["capnico"]
+	_, usesNICo := b.requiredWorkloads["capnico"]
 	needsNICoConfig := r.Name == "nvke-controller" && usesNICo
 	var nicoConfigFound bool
 	dec := syaml.NewYAMLOrJSONDecoder(pipe, 4096)

@@ -54,7 +54,6 @@ archives = {name: fetch_chart(name) for name in ("temporal", "spire", "spire-crd
 manifest = dict(apiVersion="nvke.nvidia.com/v1alpha1", kind="NVKEInstallManifest", metadata={"name": "colima"}, siteNodeProvider="provisioned")
 template = yaml.safe_load((demo / "exports/colima-full.yaml").read_bytes())["template"]
 for role, field in (("seed", "seed"), ("site", "managementPlane")):
-    components = {}
     src = out / role
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
@@ -105,7 +104,6 @@ for role, field in (("seed", "seed"), ("site", "managementPlane")):
                         archive, = Path(packed).glob("*.tgz")
                         shutil.copyfile(archive, target)
                     release["chart"] = "./charts/" + target.name
-                components[name] = {"chart": release["chart"]}
             write_yaml(stage / level.name, state)
         archive = out / (role + ".tar.gz")
         with tarfile.open(archive, "w:gz") as tar:
@@ -116,7 +114,6 @@ for role, field in (("seed", "seed"), ("site", "managementPlane")):
             "deploymentTool": "helmfile",
             "location": "file:./" + archive.name,
             "digest": digest(archive.read_bytes()),
-            "components": components,
             "installTimeSettings": template[field]["installTimeSettings"],
         }
 write_yaml(out / "install-manifest.yaml", manifest)

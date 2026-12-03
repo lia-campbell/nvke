@@ -395,12 +395,12 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 			return err
 		}
 		defer os.RemoveAll(stage)
-		seedBundle, err = installbundle.Verify(ctx, stage, "seed", manifest.Seed, trust)
+		seedBundle, err = installbundle.Verify(ctx, stage, "seed", manifest.SiteNodeProvider, manifest.Seed, trust)
 		if err != nil {
 			return fmt.Errorf("seed preflight: %w", err)
 		}
 		if manifest.ManagementPlane != nil {
-			siteBundle, err = installbundle.Verify(ctx, stage, "site", *manifest.ManagementPlane, trust)
+			siteBundle, err = installbundle.Verify(ctx, stage, "site", manifest.SiteNodeProvider, *manifest.ManagementPlane, trust)
 			if err != nil {
 				return fmt.Errorf("site preflight: %w", err)
 			}

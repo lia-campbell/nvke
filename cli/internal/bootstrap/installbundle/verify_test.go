@@ -33,39 +33,50 @@ func TestInspectComponentGraph(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("helmfile.yaml", "helmfiles:\n- path: level-0.yaml\n")
-	chart := "chart bytes"
-	write("provider.tgz", chart)
-	descriptor := Descriptor{Components: map[string]Component{"provisioned-provider": {Chart: "./provider.tgz"}}}
-	state := "helmDefaults: {wait: true, timeout: 600}\nreleases:\n- name: provisioned-provider\n  namespace: kube-system\n  chart: ./provider.tgz\n"
-	for _, c := range []struct{ name, state, want string }{
-		{"valid", state, ""},
-		{"missing", "helmDefaults: {wait: true, timeout: 600}\nreleases: []", "missing"},
-		{"different archive", strings.ReplaceAll(state, "./provider.tgz", "./other.tgz"), "mismatched"},
-		{"host hook", state + "  hooks: [{command: bash}]", "hooks"},
-		{"external values", state + "  values: [https://example.test/x]", "values path"},
+	write("postgres-v2.tgz", "chart bytes")
+	write("provider.tgz", "chart bytes")
+	header := "helmDefaults: {wait: true, timeout: 600}\nreleases:\n"
+	var common string
+	for _, name := range []string{"cert-manager", "capi-core", "capi-bootstrap", "capi-control-plane", "postgres", "spire", "spire-crds", "temporal", "nvke-controller"} {
+		common += fmt.Sprintf("- {name: %s, namespace: kube-system, chart: ./postgres-v2.tgz}\n", name)
+	}
+	provisioned := "- name: provisioned-provider\n  namespace: kube-system\n  chart: ./provider.tgz\n"
+	nico := strings.ReplaceAll(provisioned, "provisioned-provider", "capnico")
+	write("level-0.yaml", header+common)
+	write("helmfile.yaml", "helmfiles: [{path: level-0.yaml}, {path: level-1.yaml}]")
+	for _, tc := range []struct{ name, role, provider, releases, want string }{
+		{"renamed chart", "seed", "provisioned", strings.ReplaceAll(provisioned, "provider.tgz", "postgres-v2.tgz"), ""},
+		{"additional release", "seed", "provisioned", provisioned + "- {name: lab-storage, namespace: system, chart: ./provider.tgz}", ""},
+		{"missing provider", "seed", "provisioned", "[]", "provisioned-provider"},
+		{"wrong provider", "seed", "provisioned", nico, "must exclude"},
+		{"both providers", "seed", "nico", nico + provisioned, "must exclude"},
+		{"nico seed", "seed", "nico", nico, ""},
+		{"provisioned site", "site", "provisioned", nico, ""},
+		{"nico site", "site", "nico", nico, ""},
+		{"site without CAPNICo", "site", "provisioned", "[]", "capnico"},
+		{"simulator", "site", "nico", nico + "- {name: nico-sim, namespace: system, chart: ./provider.tgz}", "must exclude"},
+		{"duplicate release", "seed", "provisioned", provisioned + common, "duplicate"},
+		{"missing archive", "seed", "provisioned", strings.ReplaceAll(provisioned, "./provider.tgz", "./other.tgz"), "other.tgz"},
+		{"remote archive", "seed", "provisioned", strings.ReplaceAll(provisioned, "./provider.tgz", "oci://example.test/provider.tgz"), "chart path"},
+		{"escaping archive", "seed", "provisioned", strings.ReplaceAll(provisioned, "./provider.tgz", "./../provider.tgz"), "chart path"},
+		{"host hook", "seed", "provisioned", provisioned + "  hooks: [{command: bash}]", "hooks"},
+		{"external values", "seed", "provisioned", provisioned + "  values: [https://example.test/x]", "values path"},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			write("level-0.yaml", c.state)
-			_, e := inspect(dir, "seed", descriptor)
-			if c.want == "" {
-				if e != nil {
-					t.Fatal(e)
+		t.Run(tc.name, func(t *testing.T) {
+			state := header + tc.releases
+			if tc.releases == "[]" {
+				state = "helmDefaults: {wait: true, timeout: 600}\nreleases: []"
+			}
+			write("level-1.yaml", state)
+			_, err := inspect(dir, tc.role, tc.provider, Descriptor{})
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
 				}
-			} else if e == nil || !strings.Contains(e.Error(), c.want) {
-				t.Fatalf("expected %q, got %v", c.want, e)
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
 			}
 		})
-	}
-	write("level-0.yaml", state)
-	// Older manifests can also pin the chart bytes inside the signed bundle.
-	descriptor.Components["provisioned-provider"] = Component{Chart: "./provider.tgz", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(chart)))}
-	if _, err := inspect(dir, "seed", descriptor); err != nil {
-		t.Fatal(err)
-	}
-	write("provider.tgz", "changed")
-	if _, err := inspect(dir, "seed", descriptor); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
-		t.Fatal(err)
 	}
 }
 

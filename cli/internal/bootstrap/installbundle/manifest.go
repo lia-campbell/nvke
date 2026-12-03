@@ -29,16 +29,12 @@ type Manifest struct {
 	ManagementPlane  *Descriptor `yaml:"managementPlane,omitempty"`
 }
 type Descriptor struct {
-	BundleInfo     string               `yaml:"bundleInfo,omitempty"`
-	DeploymentTool string               `yaml:"deploymentTool"`
-	Location       string               `yaml:"location"`
-	Digest         string               `yaml:"digest"`
-	Components     map[string]Component `yaml:"components"`
-	Settings       []Binding            `yaml:"installTimeSettings"`
-}
-type Component struct {
-	Chart  string `yaml:"chart"`
-	Digest string `yaml:"digest,omitempty"` // Earlier manifests also pin each chart archive.
+	BundleInfo     string `yaml:"bundleInfo,omitempty"`
+	DeploymentTool string `yaml:"deploymentTool"`
+	Location       string `yaml:"location"`
+	Digest         string `yaml:"digest"`
+
+	Settings []Binding `yaml:"installTimeSettings"`
 }
 type Binding struct {
 	From    string `yaml:"from"`
@@ -95,11 +91,11 @@ func parseManifest(b []byte, provider string) (Manifest, error) {
 	if m.SiteNodeProvider != provider {
 		return m, fmt.Errorf("siteNodeProvider %q does not match site spec provider %q", m.SiteNodeProvider, provider)
 	}
-	if err = m.Seed.validate("seed", provider); err != nil {
+	if err = m.Seed.validate("seed"); err != nil {
 		return m, err
 	}
 	if m.ManagementPlane != nil {
-		err = m.ManagementPlane.validate("site", provider)
+		err = m.ManagementPlane.validate("site")
 	}
 	if err == nil {
 		_, err = m.literalBindings()
@@ -107,33 +103,13 @@ func parseManifest(b []byte, provider string) (Manifest, error) {
 	return m, err
 }
 
-func (d Descriptor) validate(role, provider string) error {
+func (d Descriptor) validate(role string) error {
 	repo := strings.TrimPrefix(d.Location, "oci://")
 	ref, err := registry.ParseReference(repo)
 	local := strings.TrimPrefix(d.Location, "file:")
 	localArchive := local != d.Location && safeFile(local) && path.Dir(local) == "." && strings.HasSuffix(local, ".tar.gz")
 	if (!localArchive && (repo == d.Location || err != nil || ref.Reference != "")) || d.DeploymentTool != "helmfile" || !sha256Digest.MatchString(d.Digest) {
 		return fmt.Errorf("%s: expected Helmfile, an OCI repository and a sha256 subject", role)
-	}
-	required := []string{"cert-manager", "capi-core", "capi-bootstrap", "capi-control-plane", "postgres", "temporal", "spire", "spire-crds", "nvke-controller"}
-	infra := "capnico"
-	if role == "seed" && provider == "provisioned" {
-		infra = "provisioned-provider"
-	}
-	for _, excluded := range []string{"nico-sim", "nico-simulator", "capnico", "provisioned-provider"} {
-		if _, present := d.Components[excluded]; present && excluded != infra {
-			return fmt.Errorf("%s bundle must exclude component %q", role, excluded)
-		}
-	}
-	for _, name := range append(required, infra) {
-		if _, ok := d.Components[name]; !ok {
-			return fmt.Errorf("%s bundle missing required component %q", role, name)
-		}
-	}
-	for name, c := range d.Components {
-		if !identifier.MatchString(name) || !safeFile(c.Chart) || !strings.HasSuffix(c.Chart, ".tgz") || (c.Digest != "" && !sha256Digest.MatchString(c.Digest)) {
-			return fmt.Errorf("invalid chart descriptor for %s/%s", role, name)
-		}
 	}
 	allowed := map[string]string{
 		"spire.global.spire.clusterName":     "clusterName",

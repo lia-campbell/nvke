@@ -32,13 +32,22 @@ class ManifestTests(unittest.TestCase):
         seed = copy.deepcopy(manifest)
         del seed["managementPlane"]
         validator.validate(seed)
-        for name in ("capnico", "nico-sim"):
-            with self.subTest(component=name):
-                invalid = copy.deepcopy(seed)
-                invalid["seed"]["components"][name] = seed["seed"]["components"]["capi-core"]
-                self.assertFalse(validator.is_valid(invalid))
-        del manifest["managementPlane"]["components"]["capnico"]
-        self.assertFalse(validator.is_valid(manifest))
+        for field in ("seed", "managementPlane"):
+            invalid = copy.deepcopy(manifest)
+            invalid[field]["components"] = {"postgres": {"chart": "./postgres.tgz"}}
+            self.assertFalse(validator.is_valid(invalid))
+
+    def test_recipe_role_requirements(self):
+        common = {"cert-manager", "postgres", "spire", "spire-crds", "temporal", "nvke-controller",
+                  "capi-core", "capi-bootstrap", "capi-control-plane"}
+        for role, provider, infra in (("seed", "provisioned", "provisioned-provider"),
+                                     ("seed", "nico", "capnico"), ("site", "provisioned", "capnico")):
+            releases = common | {infra, "helper"}
+            self.assertEqual(assemble.qualify_releases(role, provider, releases), infra)
+            with self.assertRaisesRegex(ValueError, infra):
+                assemble.qualify_releases(role, provider, releases - {infra})
+            with self.assertRaisesRegex(ValueError, "nico-sim"):
+                assemble.qualify_releases(role, provider, releases | {"nico-sim"})
 
     def test_release_export_variants(self):
         fixtures = export_preview.POC / "demo/testdata"
@@ -62,11 +71,11 @@ class ManifestTests(unittest.TestCase):
                         bundle = manifest[role]
                         self.assertEqual((bundle["location"], bundle["digest"]),
                                          (facts[output]["ociURL"], facts[output]["digest"]))
-                        self.assertTrue(all(set(item) == {"chart"} for item in bundle["components"].values()))
+                        self.assertNotIn("components", bundle)
                     with self.assertRaisesRegex(ValueError, "missing Release fact"):
                         export_preview.render(spec, {})
 
-    def test_publisher_checks_packed_inventory_against_export(self):
+    def test_publisher_checks_packed_settings_against_export(self):
         fixtures = export_preview.POC / "demo/testdata"
         published = (fixtures / "published-install-manifest.yaml").read_bytes()
         local = yaml.safe_load(published)
@@ -80,13 +89,13 @@ class ManifestTests(unittest.TestCase):
                 local[field]["location"] = f"file:./{role}.tar.gz"
             source = stage / "install-manifest.yaml"
             source.write_text(yaml.safe_dump(local))
-            export_preview.publish(stage, registry)
+            export_preview.publish(stage, registry, export_preview.POC / "demo/exports/colima-full.yaml")
             self.assertEqual(source.read_bytes(), published)
             self.assertNotIn("managementPlane", yaml.safe_load((stage / "seed-only.yaml").read_bytes()))
-            local["managementPlane"]["components"]["capnico"]["chart"] = "./charts/other.tgz"
+            local["managementPlane"]["installTimeSettings"] = []
             source.write_text(yaml.safe_dump(local))
-            with self.assertRaisesRegex(ValueError, "managementPlane.components differs"):
-                export_preview.publish(stage, registry)
+            with self.assertRaisesRegex(ValueError, "managementPlane.installTimeSettings differs"):
+                export_preview.publish(stage, registry, export_preview.POC / "demo/exports/colima-full.yaml")
 
     def test_export_rejects_unbound_pins_and_incomplete_release(self):
         fixtures = export_preview.POC / "demo/testdata"

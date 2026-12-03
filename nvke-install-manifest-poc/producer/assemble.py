@@ -87,22 +87,45 @@ def run_outputs(args):
     return charts, images
 
 
-def assemble(root, role, output, charts, images, settings):
+def helmfile_states(root):
     entry = local_file(root, "helmfile.yaml")
-    files = {entry}
-    components = {}
     for child in yaml.safe_load(entry.read_bytes())["helmfiles"]:
         if not re.fullmatch(r"level-[0-9]+\.yaml", child["path"]):
             raise ValueError("unsupported Helmfile child")
         state = local_file(root, child["path"])
+        yield state
+
+
+def vendored_chart(root, chart):
+    if not chart.startswith("./") or not chart.endswith(".tgz"):
+        raise ValueError(f"invalid local chart path {chart}")
+    return local_file(root, chart)
+
+
+def qualify_releases(role, provider, releases):
+    policy = yaml.safe_load((SCHEMA_DIR.parents[1] / "internal/bootstrap/installbundle/bundle-requirements.yaml").read_bytes())
+    infra = policy["providerByRole"][role][provider]
+    required = set(policy["required"]) | {infra}
+    forbidden = set(policy["forbidden"]) | (set(policy["infrastructure"]) - {infra})
+    if missing := sorted(required - releases):
+        raise ValueError(f"{role} bundle missing required releases: {missing}")
+    if unexpected := sorted(forbidden & releases):
+        raise ValueError(f"{role} bundle contains forbidden releases: {unexpected}")
+    return infra
+
+
+def assemble(root, role, provider, output, charts, images, settings):
+    files = {root / "helmfile.yaml"}
+    releases = set()
+    for state in helmfile_states(root):
         files.add(state)
         for release in yaml.safe_load(state.read_bytes())["releases"]:
             name = release["name"]
-            chart = local_file(root, release["chart"])
+            chart = vendored_chart(root, release["chart"])
             chart_digest = digest(chart.read_bytes())
-            if name in components or chart_digest not in charts:
+            if name in releases or chart_digest not in charts:
                 raise ValueError(f"{role}/{name} is duplicated or its chart is absent from the Run")
-            components[name] = {"chart": release["chart"]}
+            releases.add(name)
             files.add(chart)
             args = ["helm", "template", name, str(chart), "-n", release["namespace"], "--include-crds"]
             for filename in release["values"]:
@@ -118,6 +141,7 @@ def assemble(root, role, output, charts, images, settings):
                         repository = repository.rsplit(":", 1)[0]
                     if repository + "@" + image_digest not in images:
                         raise ValueError(f"{role}/{name}: {ref} is not a multi-platform Run output")
+    qualify_releases(role, provider, releases)
     if (root / "bundle-info.yaml").exists():
         files.add(local_file(root, "bundle-info.yaml"))
     archive = output / (role + ".tar.gz")
@@ -125,7 +149,7 @@ def assemble(root, role, output, charts, images, settings):
         for file in sorted(files):
             tar.add(file, arcname=file.relative_to(root), recursive=False)
     descriptor = {"deploymentTool": "helmfile", "location": "./" + archive.name,
-                  "digest": digest(archive.read_bytes()), "components": components,
+                  "digest": digest(archive.read_bytes()),
                   "installTimeSettings": settings}
     if (root / "bundle-info.yaml").exists():
         descriptor["bundleInfo"] = "bundle-info.yaml"
@@ -151,7 +175,7 @@ def main():
     spec = SCHEMA_DIR.parents[2] / "release/exports" / f"{args.provider}-full.yaml"
     template = yaml.safe_load(spec.read_bytes())["template"]
     for role, field in (("seed", "seed"), ("site", "managementPlane")):
-        manifest[field] = assemble(getattr(args, role).resolve(), role, args.output, charts, images,
+        manifest[field] = assemble(getattr(args, role).resolve(), role, args.provider, args.output, charts, images,
                                    template[field]["installTimeSettings"])
     schema = yaml.safe_load((SCHEMA_DIR / "install-manifest.schema.yaml").read_bytes())
     Draft202012Validator(schema).validate(manifest)
