@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: nvkr.dev/release-export/v1
+kind: ReleaseExport
+name: nvkr-provisioned-seed-only
+schema:
+  pin: nvke-install-schema
+output:
+  format: yaml
+template:
+  apiVersion: nvke.nvidia.com/v1alpha1
+  kind: NVKEInstallManifest
+  metadata:
+    name: nvke
+  siteInfraProvider: provisioned
+  seed:
+    deploymentTool: helmfile
+    location: {$from: /outputs/nvke-seed-bundle/ociURL}
+    digest: {$from: /outputs/nvke-seed-bundle/digest}
+    installTimeSettings:
+    - from: clusterName
+      to:
+        component: spire
+        path: global.spire.clusterName
+    - from: spire.trustDomain
+      to:
+        component: spire
+        path: global.spire.trustDomain
+    - from: spire.trustDomain
+      to:
+        component: nvke-controller
+        path: spiffe.trustDomain
