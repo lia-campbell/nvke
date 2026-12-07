@@ -53,7 +53,4 @@ spec:
   spire:
     upstreamCA: true
   install:
-    manifestRef: file:./install-manifest.yaml@sha256:5102feca04bb1ce3c01aa00e3691b4617af8571f5c55d2007bda67e020f126b8
-    settings:
-      - name: controllerCPURequest
-        value: 250m
+    manifestRef: file:./install-manifest.yaml@sha256:1f8b9b59170408b419fe0bd5e647471374e5836377d4d5c9c16ae8eb5ca4a772

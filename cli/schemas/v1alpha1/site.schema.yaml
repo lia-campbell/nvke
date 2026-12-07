@@ -63,8 +63,7 @@ properties:
               NICo nodes. Required for NICo. Pre-provisioned nodes receive this address during provisioning.
             type: string
       install:
-        description: Selects a verified NVKEInstallManifest and supplies the operator’s values for any
-          release-declared inputs.
+        description: Selects the completed NVKEInstallManifest to use for bootstrap.
         type: object
         additionalProperties: false
         required: [manifestRef]
@@ -76,25 +75,6 @@ properties:
               manifest digest of the YAML artifact.
             type: string
             pattern: ^(oci://[^/@\s]+/[^@:\s]+|file:\./((?!\.{1,2}/)[a-zA-Z0-9._-]+/)*(?!\.{1,2}@)[a-zA-Z0-9._-]+)@sha256:[0-9a-f]{64}$
-          settings:
-            description: Values keyed by the literal names declared in the selected manifest. Each name
-              may appear once. Omitting an entry inherits its release default when available.
-            type: array
-            items:
-              type: object
-              additionalProperties: false
-              required: [name, value]
-              properties:
-                name:
-                  description: Exact name of a constant binding in the referenced release, for example
-                    controllerCPURequest. Unknown or repeated names fail bootstrap validation.
-                  type: string
-                  pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$
-                value:
-                  description: Operator-supplied scalar of the type declared by the binding. A generated
-                    site file may contain null to mark an open input. Replace it before bootstrap. An
-                    explicit null fails even if the release supplies a default.
-                  type: [string, boolean, number, 'null']
 $defs:
   dnsLabel:
     description: Lowercase name used for a management cluster or host, made of letters, digits and

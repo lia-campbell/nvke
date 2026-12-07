@@ -75,128 +75,98 @@ $defs:
           use the SHA-256 of the archive file itself.
         $ref: '#/$defs/digest'
       installTimeSettings:
-        description: Settings nvkectl may apply after verifying this bundle. Each binding names a value
-          source and one destination in the bundled Helmfile. The destination identifies the Helm release
-          that needs the value (component) and the chart values key to set (path). List only bindings
-          needed at install time. Each destination may appear once per bundle.
+        description: Install time settings nvkectl may apply. Each binding names a value
+          source and destination. The destination identifies the Helm chart that needs the value
+          and the chart values key to set (path).
         type: array
         uniqueItems: true
         items:
           oneOf:
-            - description: Operator-adjustable literal with a release-defined name, data type, destination
-                and optional default.
-              type: object
-              additionalProperties: false
-              required: [from, name, type, to]
-              properties:
-                from:
-                  description: The literal value constant declares a named input. The operator may set
-                    that input under NVKESite.spec.install.settings.
-                  const: constant
-                name:
-                  description: Name the operator uses in NVKESite.spec.install.settings, for example
-                    controllerCPURequest. A named input must be unique across the seed and management
-                    plane bundles.
-                  type: string
-                  pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$
-                type:
-                  description: Type checked at bootstrap for the declared chart path. CPU and memory requests
-                    use positive Kubernetes quantities such as 250m or 512Mi. Boolean, fraction from 0
-                    to 1, and service-name string apply to the specific destinations below.
-                  enum: [quantity, boolean, fraction, string]
-                to:
-                  description: Destination for the resolved value in a Helm release. The allowed release
-                    and values path depend on the binding and the bundle role.
-                  type: object
-                  additionalProperties: false
-                  required: [component, path]
-                  properties:
-                    component:
-                      description: Name of the Helm release receiving the setting. This version accepts
-                        named literals for nvke-controller.
-                      const: nvke-controller
-                    path:
-                      description: Dot-separated Helm values key within the target release. Only the paths
-                        listed for the declared type below accept operator overrides.
-                      type: string
-                default:
-                  description: Optional release-provided value used when NVKESite.spec.install.settings
-                    omits this entry. An omitted or null default leaves the input open. The operator must
-                    supply a typed value in the site file before bootstrap.
-              oneOf:
-                - description: Set the CPU or memory requested for the NVKE controller container, for example
-                    250m of CPU or 512Mi of memory.
-                  properties:
-                    type:
-                      const: quantity
-                    to:
-                      properties:
-                        path:
-                          enum: [resources.requests.cpu, resources.requests.memory]
-                    default:
-                      type: [string, 'null']
-                - description: Enable or disable creation of the controller ServiceMonitor for Prometheus
-                    discovery.
-                  properties:
-                    type:
-                      const: boolean
-                    to:
-                      properties:
-                        path:
-                          const: serviceMonitor.enabled
-                    default:
-                      type: [boolean, 'null']
-                - description: Set how much the NVKE controller randomly varies the interval between
-                    node-agent readiness checks. For example, 0.1 allows checks up to 10% earlier or later
-                    than the configured interval. Zero keeps the interval fixed.
-                  properties:
-                    type:
-                      const: fraction
-                    to:
-                      properties:
-                        path:
-                          const: nodeAgent.readiness.jitter
-                    default:
-                      type: [number, 'null']
-                      minimum: 0
-                      maximum: 1
-                - description: Set the service.name attribute for controller tracing. The release permits
-                    letters, digits, dots, underscores and hyphens, up to 128 characters.
-                  properties:
-                    type:
-                      const: string
-                    to:
-                      properties:
-                        path:
-                          const: tracing.serviceName
-                    default:
-                      type: [string, 'null']
-                      pattern: ^[a-zA-Z0-9._-]{0,128}$
-            - description: Copy the management cluster name from NVKESite.metadata.name into the SPIRE
-                chart.
-              const:
-                from: clusterName
-                to:
-                  component: spire
-                  path: global.spire.clusterName
-            - description: Copy the effective SPIFFE trust domain into the SPIRE chart.
-              const:
-                from: spire.trustDomain
-                to:
-                  component: spire
-                  path: global.spire.trustDomain
-            - description: Configure the NVKE controller to use the same effective SPIFFE trust domain
-                as SPIRE on the management cluster.
-              const:
-                from: spire.trustDomain
-                to:
-                  component: nvke-controller
-                  path: spiffe.trustDomain
-            - description: Use the resolved management cluster control-plane endpoint as the SPIRE server
-                address in the NVKE controller chart. This binding is available in the management-plane
-                bundle.
-              const:
-                from: site.controlPlaneEndpoint
-                to:
-                  component: nvke-controller
-                  path: spiffe.spire.serverAddress
+            - $ref: '#/$defs/literalBinding'
+            - $ref: '#/$defs/siteBinding'
+  literalBinding:
+    description: Literal stored directly in this install manifest. The producer can set its value or leave
+      it open for the operator to fill in before bootstrap.
+    type: object
+    additionalProperties: false
+    required: [from, name, type, to]
+    properties:
+      from:
+        description: Declares a named literal input.
+        const: constant
+      name:
+        description: Name identifying this input to the operator. It must be unique across the seed and
+          management plane bundles.
+        type: string
+        pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$
+      type:
+        description: Value type nvkectl checks before installation. A quantity is a positive Kubernetes
+          quantity such as 250m. A fraction is a number from 0 to 1. A string accepts up to 128 letters,
+          digits, dots, underscores or hyphens.
+        enum: [quantity, boolean, fraction, string]
+      value:
+        description: Literal passed to the Helm release. An export may omit this field or set it to
+          null. The manifest used for bootstrap must contain a non-null value of the declared type.
+      to:
+        $ref: '#/$defs/settingDestination'
+    oneOf:
+      - properties:
+          type: {const: quantity}
+          value: {type: [string, 'null']}
+      - properties:
+          type: {const: boolean}
+          value: {type: [boolean, 'null']}
+      - properties:
+          type: {const: fraction}
+          value: {type: [number, 'null'], minimum: 0, maximum: 1}
+      - properties:
+          type: {const: string}
+          value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
+  siteBinding:
+    description: Value nvkectl resolves from the NVKESite or from the management cluster during bootstrap.
+    type: object
+    additionalProperties: false
+    required: [from, to]
+    properties:
+      from:
+        description: clusterName reads NVKESite.metadata.name. spire.trustDomain uses the effective
+          SPIFFE trust domain after defaulting. site.controlPlaneEndpoint uses the resolved management
+          cluster endpoint and is available only to the management plane bundle.
+        enum: [clusterName, spire.trustDomain, site.controlPlaneEndpoint]
+      to:
+        $ref: '#/$defs/settingDestination'
+  settingDestination:
+    description: Chart value that the release producer has qualified for install-time configuration.
+      Each destination may appear once per bundle.
+    type: object
+    additionalProperties: false
+    required: [component, path]
+    properties:
+      component:
+        description: Name of the Helm release in this bundle that receives the value.
+        $ref: '#/$defs/name'
+      path:
+        description: One or more chart values keys separated by dots. Each key starts with a letter or
+          underscore and can also contain digits and hyphens. Each segment addresses a mapping key.
+        type: string
+        pattern: '^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$'
+  bootstrap:
+    $anchor: bootstrap
+    description: Validates the completed install manifest before nvkectl creates the bootstrap cluster.
+    $ref: '#'
+    properties:
+      seed:
+        $ref: '#/$defs/completedBundle'
+      managementPlane:
+        $ref: '#/$defs/completedBundle'
+  completedBundle:
+    properties:
+      installTimeSettings:
+        items:
+          if:
+            properties:
+              from: {const: constant}
+          then:
+            required: [value]
+            properties:
+              value: {not: {type: 'null'}}

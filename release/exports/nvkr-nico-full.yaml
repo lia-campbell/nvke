@@ -51,6 +51,7 @@ template:
     - from: constant
       name: controllerCPURequest
       type: quantity
+      value: null
       to:
         component: nvke-controller
         path: resources.requests.cpu
