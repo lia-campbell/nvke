@@ -150,33 +150,17 @@ $defs:
     properties:
       from:
         description: Named source that nvkectl resolves at install time.
-        oneOf:
-          - const: clusterName
-            description: Management cluster name from NVKESite.metadata.name.
-          - const: bootstrap.clusterName
-            description: Actual name of the temporary Kind cluster. Used by seed SPIRE.
-          - const: spire.trustDomain
-            description: Effective SPIFFE trust domain shared by the seed and management clusters.
-          - const: spire.upstreamCA
-            description: Boolean from spec.spire.upstreamCA, default false. Controls use of the upstream
-              CA Secret. Certificate and key material are supplied separately.
-          - const: site.controlPlaneEndpoint
-            description: Management cluster host address. Use spec.cluster.controlPlaneVIP, or the sole
-              provisioned node IP when the VIP is omitted. A NICo management plane requires the VIP.
-          - const: spire.externalAddress
-            description: Host address from spec.spire.externalAddress at which a NICo node reaches seed SPIRE.
-          - const: cluster.nodeAgentPort
-            description: Effective seed controller node-agent port from spec.cluster.nodeAgentPort,
-              expressed as a decimal string. Defaults to "15005".
-          - const: cluster.oidcProviders
-            description: Ordered list of OIDC provider objects from spec.cluster.oidcProviders for the
-              seed controller. An omitted list resolves to an empty list.
-          - const: cluster.tpmEkThumbprints
-            description: Ordered list of nonempty TPM endorsement-key hashes from spec.cluster.nodes
-              for a provisioned seed. Nodes without a thumbprint contribute no entry.
-          - const: spire.tpmAttestorEnabled
-            description: Boolean for seed SPIRE. With SPIRE enabled, enable the TPM attestor for NICo
-              or when the provisioned inventory contains at least one thumbprint.
+        enum:
+          - clusterName
+          - bootstrap.clusterName
+          - spire.trustDomain
+          - spire.upstreamCA
+          - site.controlPlaneEndpoint
+          - spire.externalAddress
+          - cluster.nodeAgentPort
+          - cluster.oidcProviders
+          - cluster.tpmEkThumbprints
+          - spire.tpmAttestorEnabled
       to:
         $ref: '#/$defs/settingDestination'
   settingDestination:
