@@ -49,7 +49,6 @@ template:
         component: nvke-controller
         path: spiffe.trustDomain
     - from: constant
-      name: controllerCPURequest
       type: quantity
       value: 250m
       to:
