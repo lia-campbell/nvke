@@ -2,7 +2,7 @@ apiVersion: nvke.nvidia.com/v1alpha1
 kind: NVKEInstallManifest
 metadata:
   name: nvke
-siteInfraProvider: provisioned
+bootstrapInfraProvider: provisioned
 seed:
   deploymentTool: helmfile
   location: oci://172.26.0.1:5123/nvke/install-seed

@@ -2,39 +2,39 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: Release manifest for installing the NVKE controller stack. Any tool that implements this
-  contract can produce it. It selects the infrastructure provider for site nodes, identifies the deployment
-  bundles, and declares which site inputs the CLI may pass to them. One manifest can serve multiple sites.
+description: Release manifest for bootstrapping an NVKE management cluster and optionally installing the
+  NVKE management plane software on it. It selects the infrastructure provider for the nodes used to
+  form the management cluster, references the deployment bundles and declares the inputs nvkectl may
+  pass to each bundle. Any tool that implements this contract can produce a manifest. Operators can
+  use the same manifest for multiple management clusters.
 type: object
 additionalProperties: false
-required: [apiVersion, kind, metadata, siteInfraProvider, seed]
+required: [apiVersion, kind, metadata, bootstrapInfraProvider, seed]
 properties:
   apiVersion:
-    description: Selects the NVKE schema version used to interpret this document. The deployer and the
-      release exporter must agree on this version.
+    description: Selects the NVKE schema version used to interpret this document.
     const: nvke.nvidia.com/v1alpha1
   kind:
-    description: Identifies this YAML document as the release-owned NVKEInstallManifest consumed when an
-      operator prepares or bootstraps a site.
+    description: Identifies this YAML document as an NVKEInstallManifest.
     const: NVKEInstallManifest
   metadata:
-    description: Identifies the exported install manifest independently of the site that consumes it.
+    description: Metadata identifying the install manifest.
     type: object
     additionalProperties: false
     required: [name]
     properties:
       name:
-        description: Release-defined name of this install manifest, for example nvke. The operator names
-          the Kubernetes site separately in NVKESite.metadata.name.
+        description: Name of this install manifest, for example nvke.
         $ref: '#/$defs/name'
-  siteInfraProvider:
-    description: Infrastructure provider for the site nodes. This field determines which inputs bootstrap
-      requires from NVKESite. For provisioned, supply existing nodes in spec.cluster.nodes. For nico,
-      supply allocation settings in spec.infra.nico so CAPNICo can allocate the nodes.
+  bootstrapInfraProvider:
+    description: Infrastructure provider for the nodes used to form the management cluster. It determines
+      which inputs nvkectl requires from NVKESite. For provisioned, supply existing nodes in
+      spec.cluster.nodes. For nico, supply allocation settings in spec.infra.nico so CAPNICo can allocate
+      the nodes.
     enum: [provisioned, nico]
   seed:
-    description: Required bundle installed on the temporary bootstrap cluster. Its controllers provision
-      the site cluster.
+    description: Reference to the seed bundle and instructions for installing it on the temporary
+      bootstrap cluster. The bundle supplies the controllers that provision the management cluster.
     allOf:
       - $ref: '#/$defs/bundle'
       - properties:
@@ -45,8 +45,9 @@ properties:
                   from:
                     const: site.controlPlaneEndpoint
   managementPlane:
-    description: Optional site bundle installed on the newly created site cluster. With this field omitted,
-      bootstrap hands the site to the operator for an independent management-plane installation.
+    description: Optional reference to the NVKE management plane bundle and instructions for installing it
+      on the new management cluster. When omitted, the operator installs the management plane software
+      independently after bootstrap.
     $ref: '#/$defs/bundle'
 $defs:
   name:
@@ -59,15 +60,14 @@ $defs:
     type: string
     pattern: ^sha256:[0-9a-f]{64}$
   bundle:
-    description: Descriptor for one complete deployable stack. The referenced bundle carries the Helmfile
-      release graph, the vendored charts, and their release defaults.
+    description: Identifies a bundle by location and digest and specifies the tool and settings used to
+      install it. The referenced bundle contains the Helmfile, charts and their release defaults.
     type: object
     additionalProperties: false
     required: [deploymentTool, location, digest]
     properties:
       deploymentTool:
-        description: Tool that applies this bundle to the target cluster. The initial contract supports
-          Helmfile for both roles.
+        description: Deployment tool that nvkectl invokes to install this bundle on its target cluster.
         const: helmfile
       location:
         description: For published bundles, the OCI registry and repository without a tag or digest. The
@@ -81,15 +81,16 @@ $defs:
           file itself.
         $ref: '#/$defs/digest'
       bundleInfo:
-        description: Optional path to a build record inside the bundle, relative to its root. The deployer
-          can check the recorded layout against the staged releases. When omitted, it looks for bundle-info.yaml
-          at the root.
+        description: Optional path to a build record inside the bundle, relative to its root. nvkectl can
+          check the recorded layout against the staged releases. When omitted, nvkectl looks for
+          bundle-info.yaml at the root.
         type: string
         pattern: ^[a-zA-Z0-9._/-]+\.yaml$
       installTimeSettings:
-        description: Bindings the CLI may apply to this role after verifying the bundle. Each binding takes
-          a value from the site or declares a named literal and maps it to one allowed Helm values path.
-          A destination may be written once per role.
+        description: Settings nvkectl may apply after verifying this bundle. Each binding names a value
+          source and one destination in the bundled Helmfile. The destination identifies the Helm release
+          that needs the value (component) and the chart values key to set (path). List only bindings
+          needed at install time. Each destination may appear once per bundle.
         type: array
         uniqueItems: true
         items:
@@ -105,8 +106,9 @@ $defs:
                     that input under NVKESite.spec.install.settings.
                   const: constant
                 name:
-                  description: Name the operator uses in the site settings list, for example controllerCPURequest.
-                    A named input must be unique across both bundle roles.
+                  description: Name the operator uses in NVKESite.spec.install.settings, for example
+                    controllerCPURequest. A named input must be unique across the seed and management
+                    plane bundles.
                   type: string
                   pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$
                 type:
@@ -130,9 +132,9 @@ $defs:
                         listed for the declared type below accept operator overrides.
                       type: string
                 default:
-                  description: Optional release-provided value used when the site omits this named setting.
-                    An omitted or null default leaves the input open. The operator must supply a typed
-                    value in the site before bootstrap.
+                  description: Optional release-provided value used when NVKESite.spec.install.settings
+                    omits this entry. An omitted or null default leaves the input open. The operator must
+                    supply a typed value in the site file before bootstrap.
               oneOf:
                 - description: Set the CPU or memory requested for the NVKE controller container, for example
                     250m of CPU or 512Mi of memory.
@@ -156,8 +158,9 @@ $defs:
                           const: serviceMonitor.enabled
                     default:
                       type: [boolean, 'null']
-                - description: Select the fractional variation in the scheduling of node-agent readiness
-                    checks. Zero disables jitter.
+                - description: Set how much the NVKE controller randomly varies the interval between
+                    node-agent readiness checks. For example, 0.1 allows checks up to 10% earlier or later
+                    than the configured interval. Zero keeps the interval fixed.
                   properties:
                     type:
                       const: fraction
@@ -181,7 +184,8 @@ $defs:
                     default:
                       type: [string, 'null']
                       pattern: ^[a-zA-Z0-9._-]{0,128}$
-            - description: Copy the site cluster name from NVKESite.metadata.name into the SPIRE chart.
+            - description: Copy the management cluster name from NVKESite.metadata.name into the SPIRE
+                chart.
               const:
                 from: clusterName
                 to:
@@ -194,14 +198,15 @@ $defs:
                   component: spire
                   path: global.spire.trustDomain
             - description: Configure the NVKE controller to use the same effective SPIFFE trust domain
-                as the site.
+                as SPIRE on the management cluster.
               const:
                 from: spire.trustDomain
                 to:
                   component: nvke-controller
                   path: spiffe.trustDomain
-            - description: Use the resolved site control-plane endpoint as the SPIRE server address in
-                the NVKE controller chart. This binding is available in the management-plane bundle.
+            - description: Use the resolved management cluster control-plane endpoint as the SPIRE server
+                address in the NVKE controller chart. This binding is available in the management-plane
+                bundle.
               const:
                 from: site.controlPlaneEndpoint
                 to:

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Site v1alpha1
-description: Operator-owned bootstrap input. It identifies the site, its machines and network, and the
-  verified release to install. The CLI validates the effective site after applying defaults, reading operator
-  inputs, and resolving the selected release.
+description: Operator input for nvkectl bootstrap site. An NVKE site comprises a Kubernetes management
+  cluster and the NVKE management plane software it hosts. This document describes the cluster and
+  references the install manifest. Bootstrap creates the cluster even when the operator chooses a
+  seed-only manifest and installs the management plane software separately.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
@@ -16,39 +17,41 @@ properties:
     description: Identifies this document as an NVKESite, the input to nvkectl bootstrap site.
     const: NVKESite
   metadata:
-    description: Identity of the site cluster that the operator is creating.
+    description: Identity of the NVKE management cluster the operator is creating.
     type: object
     additionalProperties: false
     required: [name]
     properties:
       name:
-        description: Name assigned to the Kubernetes site cluster. This is the clusterName source for release
-          settings that bind to it.
+        description: Name of the NVKE management cluster. nvkectl supplies this value to install manifest
+          bindings whose source is clusterName.
         $ref: '#/$defs/dnsLabel'
   spec:
-    description: Configuration for one site, including its Kubernetes cluster, optional infrastructure
-      and identity settings, and its selected software release.
+    description: Configuration for the management cluster, including its infrastructure, workload
+      identity settings and selected software release.
     type: object
     additionalProperties: false
     required: [cluster, install]
     properties:
       cluster:
-        description: Kubernetes configuration for the site cluster and the inventory of its machines when
-          using the provisioned provider.
+        description: Kubernetes settings for the NVKE management cluster. Include the node inventory when
+          the install manifest selects the provisioned infrastructure provider.
         $ref: '#/$defs/cluster'
       infra:
-        description: Site-specific configuration for the infrastructure provider selected by the referenced
-          install manifest. Supply the nico block when that manifest selects nico.
+        description: Allocation settings for the management cluster nodes. Supply the nico block when
+          bootstrapInfraProvider in the referenced install manifest is nico.
         $ref: '#/$defs/infra'
       spire:
-        description: Workload identity configuration shared by bootstrap and the site. Establish the trust
-          domain and certificate authority before provisioning nodes.
+        description: Workload identity configuration shared by the temporary bootstrap cluster and the
+          management cluster. Establish the trust domain and certificate authority before provisioning
+          nodes.
         type: object
         additionalProperties: false
         properties:
           trustDomain:
-            description: SPIFFE trust domain issued by the bootstrap and site SPIRE servers. Use a lowercase
-              DNS name. When omitted, the CLI derives it from the bootstrap cluster name, normally nvkectl-bootstrap.nke.local.
+            description: SPIFFE trust domain used by SPIRE on the bootstrap and management clusters. Use a
+              lowercase DNS name. When omitted, the CLI derives it from the bootstrap cluster name,
+              normally nvkectl-bootstrap.nke.local.
             type: string
           upstreamCA:
             description: Set true to chain SPIRE to the operator’s certificate authority. Supply the CA
@@ -88,13 +91,14 @@ properties:
                   type: string
                   pattern: ^[a-zA-Z][a-zA-Z0-9_-]{0,62}$
                 value:
-                  description: Site-specific scalar of the type declared by the binding. A generated site
-                    may contain null to mark an open input. Replace it before bootstrap. An explicit null
-                    fails even if the release supplies a default.
+                  description: Operator-supplied scalar of the type declared by the binding. A generated
+                    site file may contain null to mark an open input. Replace it before bootstrap. An
+                    explicit null fails even if the release supplies a default.
                   type: [string, boolean, number, 'null']
 $defs:
   dnsLabel:
-    description: Lowercase name used for a site or host, made of letters, digits and internal hyphens.
+    description: Lowercase name used for a management cluster or host, made of letters, digits and
+      internal hyphens.
     type: string
     pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
   cluster:
@@ -105,8 +109,8 @@ $defs:
     properties:
       nodes:
         description: Inventory required when the install manifest selects provisioned. Supply an odd,
-          nonzero number of site nodes with unique names and addresses. When the manifest selects nico,
-          omit this inventory and set spec.infra.nico.controlPlane.count.
+          nonzero number of management cluster nodes with unique names and addresses. When the manifest
+          selects nico, omit this inventory and set spec.infra.nico.controlPlane.count.
         type: array
         items:
           type: object
@@ -115,7 +119,7 @@ $defs:
           properties:
             name:
               description: Unique DNS-compatible name identifying this pre-provisioned host within the
-                site inventory.
+                node inventory.
               $ref: '#/$defs/dnsLabel'
             ip:
               description: IPv4 or IPv6 address through which bootstrap can reach this host’s node agent.
@@ -129,13 +133,13 @@ $defs:
               type: string
               pattern: ^([0-9a-f]{64})?$
       k8sVersion:
-        description: Kubernetes version to install on the site, as major.minor.patch without a leading
-          v. The Colima example uses 1.34.8.
+        description: Kubernetes version to install on the management cluster, as major.minor.patch without
+          a leading v. The Colima example uses 1.34.8.
         type: string
         pattern: ^[0-9]+\.[0-9]+\.[0-9]+$
       cniName:
-        description: CNI plugin installed on the site for pod networking. This bootstrap contract uses
-          ovn-kubernetes when the field is empty or omitted.
+        description: CNI plugin installed on the management cluster for pod networking. This bootstrap
+          contract uses ovn-kubernetes when the field is empty or omitted.
         enum: [ovn-kubernetes, '']
       cniVersion:
         description: Optional OVN-Kubernetes version to install. Omitting it selects the default built
@@ -147,12 +151,12 @@ $defs:
           The VIP must be outside the pod and service CIDRs.
         type: string
       podCidr:
-        description: CIDR used for site pod addresses. Supply multiple ranges as a comma-separated string.
-          Each range must be disjoint from the service range.
+        description: CIDR used for pod addresses in the management cluster. Supply multiple ranges as a
+          comma-separated string. Each range must be disjoint from the service range.
         type: string
       serviceCidr:
-        description: CIDR from which Kubernetes allocates site Service IPs. It must be disjoint from the
-          pod ranges.
+        description: CIDR from which the management cluster allocates Service IPs. It must be disjoint
+          from the pod ranges.
         type: string
       nodeAgentPort:
         description: TCP port on which bootstrap contacts the node agent over gRPC. The default is 15005.
@@ -165,10 +169,10 @@ $defs:
             maximum: 65535
       etcdEncryption:
         description: Enables encryption at rest for Kubernetes API data stored in etcd. Defaults to true.
-          This choice is made when the site is created.
+          This choice is made when the management cluster is created.
         type: boolean
       kubeletConfig:
-        description: Kubelet resource reservations applied to site nodes during bootstrap.
+        description: Kubelet resource reservations applied to management cluster nodes during bootstrap.
         type: object
         additionalProperties: false
         properties:
@@ -177,8 +181,9 @@ $defs:
               as a Kubernetes quantity such as 512Mi.
             type: string
       oidcProviders:
-        description: OpenID Connect providers trusted by the site Kubernetes API servers. Configure up
-          to five at creation on Kubernetes 1.34 or later. Omitting the list leaves OIDC unconfigured.
+        description: OpenID Connect providers trusted by the management cluster’s Kubernetes API servers.
+          Configure up to five at creation on Kubernetes 1.34 or later. Omitting the list leaves OIDC
+          unconfigured.
         type: array
         maxItems: 5
         items:
@@ -189,7 +194,8 @@ $defs:
     required: [name, issuerURL, audiences, usernameClaim, usernamePrefix, caBundle]
     properties:
       name:
-        description: Unique name for this identity provider in the site API server configuration.
+        description: Unique name for this identity provider in the management cluster’s API server
+          configuration.
         type: string
         minLength: 1
       issuerURL:
@@ -238,14 +244,16 @@ $defs:
     additionalProperties: false
     properties:
       nico:
-        description: Existing NICo environment and allocation request for the site nodes. Required when
-          the install manifest selects nico. Omit for provisioned sites. Pass NICo credentials separately.
+        description: Existing NICo environment and allocation request for the management cluster nodes.
+          Required when the install manifest selects nico. Omit when it selects provisioned. Pass NICo
+          credentials separately.
         type: object
         additionalProperties: false
         required: [orgID, remote, controlPlane, releases]
         properties:
           orgID:
-            description: NICo organization in which CAPNICo requests the site’s control-plane machines.
+            description: NICo organization in which CAPNICo requests the management cluster’s
+              control-plane machines.
             type: string
             minLength: 1
           releases:
@@ -280,7 +288,7 @@ $defs:
                 type: string
           controlPlane:
             description: Number, machine types, networking and operating-system release to request for
-              the site control plane.
+              the management cluster’s control plane.
             type: object
             additionalProperties: false
             required: [count, instanceTypePreference, release, sshKeyGroupIDs]
