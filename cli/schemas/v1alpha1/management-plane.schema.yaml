@@ -2,64 +2,57 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Management Plane v1alpha1
-description: Operator input for bootstrapping the NVKE management plane. This document describes
-  the Kubernetes management cluster and references the manifest for installing its software.
-  With a seed-only manifest, bootstrap creates the cluster and the operator installs the software
-  separately.
+description: Operator input for bootstrapping the NVKE Management Plane and its host cluster. This document describes
+  the underlying Kubernetes cluster and references the manifest for installing NVKE software.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
 properties:
   apiVersion:
-    description: Selects the NVKE schema version used to read this document.
+    description: NVKE schema version.
     const: nvke.nvidia.com/v1alpha1
   kind:
-    description: Identifies this document as an NVKEManagementPlane.
+    description: Manifest kind.
     const: NVKEManagementPlane
   metadata:
-    description: Identity of the NVKE management cluster the operator is creating.
+    description: Management Plane metadata.
     type: object
     additionalProperties: false
     required: [name]
     properties:
       name:
-        description: Name of the NVKE management cluster. nvkectl supplies this value to install manifest
-          bindings whose source is clusterName.
+        description: Name of the cluster hosting NVKE Management Plane. Use lowercase letters, digits and internal hyphens.
         $ref: '#/$defs/dnsLabel'
   spec:
-    description: Configuration for the management cluster, including its infrastructure, workload
-      identity settings and selected software release.
+    description: NVKE Management Plane configuration and bootstrap settings.
     type: object
     additionalProperties: false
     required: [cluster, install]
     properties:
       cluster:
-        description: Kubernetes settings for the NVKE management cluster. Include the node inventory when
-          the install manifest selects the provisioned infrastructure provider.
+        description: Kubernetes configuration for the cluster that hosts the NVKE management plane.
         $ref: '#/$defs/cluster'
       infra:
-        description: Allocation settings for the management cluster nodes. Supply the nico block when
-          bootstrapInfraProvider in the referenced install manifest is nico.
+        description: Infrastructure provisioning details for the host cluster.
         $ref: '#/$defs/infra'
       spire:
-        description: Workload identity configuration shared by the temporary bootstrap cluster and the
-          management cluster. Establish the trust domain and certificate authority before provisioning
+        description: Workload identity configuration shared by the temporary seed cluster and the
+          management plane cluster. Establish the trust domain and certificate authority before provisioning
           nodes.
         type: object
         additionalProperties: false
         properties:
           trustDomain:
-            description: SPIFFE trust domain used by SPIRE on the bootstrap and management clusters. Use a
-              lowercase DNS name. When omitted, the CLI derives it from the bootstrap cluster name,
-              normally nvkectl-bootstrap.nke.local.
+            description: SPIFFE trust domain used by SPIRE. Use a lowercase DNS name. When omitted,
+              the CLI derives it from the seed cluster name, normally nvkectl-bootstrap.nke.local.
             type: string
           upstreamCA:
             description: Set true to chain SPIRE to the operator’s certificate authority. Supply the CA
               certificate and key through NVKECTL_SPIRE_CA_CERT_FILE and NVKECTL_SPIRE_CA_KEY_FILE for
-              each run. Bootstrap otherwise uses its self-signed root.
+              each run. Seed otherwise uses its self-signed root.
             type: boolean
           externalAddress:
-            description: IP address or DNS name of the bootstrap SPIRE host as seen by newly allocated
+            description: IP address or DNS name of the SPIRE host as seen by newly allocated
               NICo nodes. Required for NICo. Pre-provisioned nodes receive this address during provisioning.
             type: string
       install:
@@ -77,19 +70,15 @@ properties:
             pattern: ^(oci://[^/@\s]+/[^@:\s]+|file:\./((?!\.{1,2}/)[a-zA-Z0-9._-]+/)*(?!\.{1,2}@)[a-zA-Z0-9._-]+)@sha256:[0-9a-f]{64}$
 $defs:
   dnsLabel:
-    description: Lowercase name used for a management cluster or host, made of letters, digits and
-      internal hyphens.
     type: string
     pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
   cluster:
-    description: The CLI checks the effective Kubernetes settings, including provider-dependent node counts,
-      routable addresses and nonoverlapping network ranges, before it creates the seed.
     type: object
     additionalProperties: false
     properties:
       nodes:
         description: Inventory required when the install manifest selects provisioned. Supply an odd,
-          nonzero number of management cluster nodes with unique names and addresses. When the manifest
+          nonzero number of nodes with unique names and addresses. When the manifest
           selects nico, omit this inventory and set spec.infra.nico.controlPlane.count.
         type: array
         items:
@@ -113,12 +102,12 @@ $defs:
               type: string
               pattern: ^([0-9a-f]{64})?$
       k8sVersion:
-        description: Kubernetes version to install on the management cluster, as major.minor.patch without
+        description: Kubernetes version to install on the cluster, as major.minor.patch without
           a leading v. The Colima example uses 1.34.8.
         type: string
         pattern: ^[0-9]+\.[0-9]+\.[0-9]+$
       cniName:
-        description: CNI plugin installed on the management cluster for pod networking. This bootstrap
+        description: CNI plugin installed on the cluster for pod networking. This bootstrap
           contract uses ovn-kubernetes when the field is empty or omitted.
         enum: [ovn-kubernetes, '']
       cniVersion:
@@ -132,11 +121,11 @@ $defs:
           The VIP must be outside the pod and service CIDRs.
         type: string
       podCidr:
-        description: CIDR used for pod addresses in the management cluster. Supply multiple ranges as a
+        description: CIDR used for pod addresses. Supply multiple ranges as a
           comma-separated string. Each range must be disjoint from the service range.
         type: string
       serviceCidr:
-        description: CIDR from which the management cluster allocates Service IPs. It must be disjoint
+        description: CIDR from which to allocate Service IPs. It must be disjoint
           from the pod ranges.
         type: string
       nodeAgentPort:
@@ -150,10 +139,9 @@ $defs:
             maximum: 65535
       etcdEncryption:
         description: Enables encryption at rest for Kubernetes API data stored in etcd. Defaults to true.
-          This choice is made when the management cluster is created.
         type: boolean
       kubeletConfig:
-        description: Kubelet resource reservations applied to management cluster nodes during bootstrap.
+        description: Kubelet resource reservations applied to cluster nodes during bootstrap.
         type: object
         additionalProperties: false
         properties:
@@ -162,7 +150,7 @@ $defs:
               as a Kubernetes quantity such as 512Mi.
             type: string
       oidcProviders:
-        description: OpenID Connect providers trusted by the management cluster’s Kubernetes API servers.
+        description: OpenID Connect providers trusted by the cluster’s Kubernetes API servers.
           Configure up to five at creation on Kubernetes 1.34 or later. Omitting the list leaves OIDC
           unconfigured.
         type: array
@@ -175,7 +163,7 @@ $defs:
     required: [name, issuerURL, audiences, usernameClaim, usernamePrefix, caBundle]
     properties:
       name:
-        description: Unique name for this identity provider in the management cluster’s API server
+        description: Unique name for this identity provider in the cluster’s API server
           configuration.
         type: string
         minLength: 1
@@ -225,7 +213,7 @@ $defs:
     additionalProperties: false
     properties:
       nico:
-        description: Existing NICo environment and allocation request for the management cluster nodes.
+        description: Existing NICo environment and allocation request for the cluster nodes.
           Required when the install manifest selects nico. Omit when it selects provisioned. Pass NICo
           credentials separately.
         type: object
@@ -233,8 +221,7 @@ $defs:
         required: [orgID, remote, controlPlane, releases]
         properties:
           orgID:
-            description: NICo organization in which CAPNICo requests the management cluster’s
-              control-plane machines.
+            description: NICo organization in which CAPNICo requests the cluster’s control-plane machines.
             type: string
             minLength: 1
           releases:
@@ -269,7 +256,7 @@ $defs:
                 type: string
           controlPlane:
             description: Number, machine types, networking and operating-system release to request for
-              the management cluster’s control plane.
+              the cluster’s control plane.
             type: object
             additionalProperties: false
             required: [count, instanceTypePreference, release, sshKeyGroupIDs]
@@ -282,8 +269,8 @@ $defs:
                 not:
                   multipleOf: 2
               instanceTypePreference:
-                description: NICo instance-type UUIDs in preference order. The first entry is the preferred
-                  machine type.
+                description: One or more NICo instance-type UUIDs in preference order. The first entry is
+                  the preferred machine type.
                 $ref: '#/$defs/nonemptyIDs'
               vpcPrefixIDs:
                 description: VPC prefix UUIDs for NICo native networking. Supply one or more
@@ -320,12 +307,10 @@ $defs:
                   vpcPrefixIDs:
                     maxItems: 0
   ids:
-    description: List of UUIDs referring to existing NICo resources.
     type: array
     items:
       type: string
       format: uuid
   nonemptyIDs:
-    description: List containing at least one NICo resource UUID.
     $ref: '#/$defs/ids'
     minItems: 1
