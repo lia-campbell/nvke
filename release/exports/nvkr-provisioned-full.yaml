@@ -74,7 +74,7 @@ template:
       to:
         component: nvke-controller
         path: resources.requests.cpu
-    - from: site.controlPlaneEndpoint
+    - from: managementPlane.controlPlaneEndpoint
       to:
         component: nvke-controller
         path: spiffe.spire.serverAddress

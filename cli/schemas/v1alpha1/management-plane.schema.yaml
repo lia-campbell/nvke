@@ -1,21 +1,21 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
-title: NVKE Site v1alpha1
-description: Operator input for nvkectl bootstrap site. An NVKE site comprises a Kubernetes management
-  cluster and the NVKE management plane software it hosts. This document describes the cluster and
-  references the install manifest. Bootstrap creates the cluster even when the operator chooses a
-  seed-only manifest and installs the management plane software separately.
+title: NVKE Management Plane v1alpha1
+description: Operator input for bootstrapping the NVKE management plane. This document describes
+  the Kubernetes management cluster and references the manifest for installing its software.
+  With a seed-only manifest, bootstrap creates the cluster and the operator installs the software
+  separately.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
 properties:
   apiVersion:
-    description: Selects the NVKE schema version used to read this site file.
+    description: Selects the NVKE schema version used to read this document.
     const: nvke.nvidia.com/v1alpha1
   kind:
-    description: Identifies this document as an NVKESite, the input to nvkectl bootstrap site.
-    const: NVKESite
+    description: Identifies this document as an NVKEManagementPlane.
+    const: NVKEManagementPlane
   metadata:
     description: Identity of the NVKE management cluster the operator is creating.
     type: object
@@ -70,7 +70,7 @@ properties:
         properties:
           manifestRef:
             description: Immutable reference to the NVKEInstallManifest verified under the operator’s
-              trust policy. For file:./path@sha256:<hex>, the path is relative to this site file and the
+              trust policy. For file:./path@sha256:<hex>, the path is relative to this file and the
               digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
               manifest digest of the YAML artifact.
             type: string
@@ -240,7 +240,7 @@ $defs:
           releases:
             description: File or directory of Kubernetes MachineImage and ClusterRelease manifests applied
               to the bootstrap cluster. Include the named control-plane release and its MachineImage. Relative
-              paths resolve from this site file.
+              paths resolve from this file.
             type: string
             minLength: 1
           remote:
@@ -286,11 +286,11 @@ $defs:
                   machine type.
                 $ref: '#/$defs/nonemptyIDs'
               vpcPrefixIDs:
-                description: VPC prefix UUIDs for sites using NICo native networking. Supply one or more
+                description: VPC prefix UUIDs for NICo native networking. Supply one or more
                   here when subnetIDs is empty or omitted.
                 $ref: '#/$defs/ids'
               subnetIDs:
-                description: Subnet UUIDs for a site using subnet-based networking. Supply one or more
+                description: Subnet UUIDs for NICo subnet-based networking. Supply one or more
                   here when vpcPrefixIDs is empty or omitted.
                 $ref: '#/$defs/ids'
               release:

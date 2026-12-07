@@ -1,11 +1,10 @@
 apiVersion: nvke.nvidia.com/v1alpha1
-kind: NVKESite
+kind: NVKEManagementPlane
 metadata:
   name: local-site
 spec:
   cluster:
-    # Pre-provisioned control-plane nodes. The site spec does not select which
-    # node runs kubeadm init.
+    # Pre-provisioned control-plane nodes. Bootstrap selects the node that runs kubeadm init.
     # tpmEkThumbprint is optional: the SHA-256 of the node's TPM endorsement key,
     # read from the host before the bootstrap (spire-tpm-plugin's
     # get_tpm_pubhash). Every thumbprint listed here is allowlisted on the SPIRE
@@ -53,4 +52,4 @@ spec:
   spire:
     upstreamCA: true
   install:
-    manifestRef: file:./install-manifest.yaml@sha256:924628e435fbdba4d0749b986ebce20362781e032cf569c5dc5493c883b5ddb0
+    manifestRef: file:./install-manifest.yaml@sha256:43927f3564e3eba7680b180e06bef0c2baf5b053451c2b894c48827d06a37354

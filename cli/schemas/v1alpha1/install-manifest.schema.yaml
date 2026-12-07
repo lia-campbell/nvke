@@ -37,7 +37,7 @@ properties:
         items:
           properties:
             from:
-              not: {const: site.controlPlaneEndpoint}
+              not: {const: managementPlane.controlPlaneEndpoint}
   managementPlane:
     description: Optional details of the NVKE management plane bundle to be installed on the bootstrapped management cluster.
       When omitted, the operator installs the management plane software independently after bootstrap.
@@ -47,7 +47,7 @@ properties:
         items:
           properties:
             from:
-              enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, site.controlPlaneEndpoint]
+              enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
 if:
   properties:
     bootstrapInfraProvider: {const: nico}
@@ -108,7 +108,7 @@ $defs:
         items:
           oneOf:
             - $ref: '#/$defs/literalBinding'
-            - $ref: '#/$defs/siteBinding'
+            - $ref: '#/$defs/specBinding'
   literalBinding:
     description: Literal stored directly in this install manifest. The producer can set its value or leave
       it open for the operator to fill in before bootstrap.
@@ -141,9 +141,9 @@ $defs:
       - properties:
           type: {const: string}
           value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
-  siteBinding:
-    description: Value nvkectl resolves from NVKESite or bootstrap state. It retains the type of the source,
-      including booleans and lists.
+  specBinding:
+    description: Value nvkectl resolves from NVKEManagementPlane or bootstrap state. It retains the
+      source type, including booleans and lists.
     type: object
     additionalProperties: false
     required: [from, to]
@@ -155,7 +155,7 @@ $defs:
           - bootstrap.clusterName
           - spire.trustDomain
           - spire.upstreamCA
-          - site.controlPlaneEndpoint
+          - managementPlane.controlPlaneEndpoint
           - spire.externalAddress
           - cluster.nodeAgentPort
           - cluster.oidcProviders
