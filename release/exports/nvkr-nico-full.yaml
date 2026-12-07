@@ -19,7 +19,7 @@ template:
     location: {$from: /outputs/nvke-seed-bundle/ociURL}
     digest: {$from: /outputs/nvke-seed-bundle/digest}
     installTimeSettings:
-    - from: clusterName
+    - from: bootstrap.clusterName
       to:
         component: spire
         path: global.spire.clusterName
@@ -31,6 +31,26 @@ template:
       to:
         component: nvke-controller
         path: spiffe.trustDomain
+    - from: spire.upstreamCA
+      to:
+        component: spire
+        path: spire-server.upstreamAuthority.disk.enabled
+    - from: spire.tpmAttestorEnabled
+      to:
+        component: spire
+        path: spire-server.nodeAttestor.tpmDirect.enabled
+    - from: spire.externalAddress
+      to:
+        component: nvke-controller
+        path: spiffe.spire.serverAddress
+    - from: cluster.nodeAgentPort
+      to:
+        component: nvke-controller
+        path: env[name=NODE_AGENT_PORT].value
+    - from: cluster.oidcProviders
+      to:
+        component: nvke-controller
+        path: oidc.providers
   managementPlane:
     deploymentTool: helmfile
     location: {$from: /outputs/nvke-management-plane-bundle/ociURL}
@@ -58,3 +78,7 @@ template:
       to:
         component: nvke-controller
         path: spiffe.spire.serverAddress
+    - from: spire.upstreamCA
+      to:
+        component: spire
+        path: spire-server.upstreamAuthority.disk.enabled

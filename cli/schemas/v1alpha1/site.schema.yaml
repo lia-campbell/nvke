@@ -127,7 +127,8 @@ $defs:
         type: string
       controlPlaneVIP:
         description: Stable IPv4 address advertised by kube-vip for the Kubernetes API. Set it for a multi-node
-          control plane and arrange BGP reachability. A single provisioned node can use its own address.
+          control plane or when installing the management plane on NICo. Arrange BGP reachability.
+          A single provisioned node can use its own address.
           The VIP must be outside the pod and service CIDRs.
         type: string
       podCidr:

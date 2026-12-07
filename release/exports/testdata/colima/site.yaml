@@ -53,4 +53,4 @@ spec:
   spire:
     upstreamCA: true
   install:
-    manifestRef: file:./install-manifest.yaml@sha256:949d97246d0b6a788079c49552df3b27b15ce41ffd534a31a522ef859683cfc0
+    manifestRef: file:./install-manifest.yaml@sha256:924628e435fbdba4d0749b986ebce20362781e032cf569c5dc5493c883b5ddb0
