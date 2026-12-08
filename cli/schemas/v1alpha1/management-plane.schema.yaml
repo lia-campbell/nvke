@@ -42,11 +42,13 @@ properties:
         properties:
           trustDomain:
             description: SPIFFE trust domain used by SPIRE. Use a lowercase DNS name. When omitted,
-              the CLI derives it from the cluster name.
+              nvkectl appends .nke.local to the temporary seed cluster name.
             type: string
+            examples: [nvkectl-bootstrap.nke.local]
           upstreamCA:
-            description: Set true to chain SPIRE to the operator’s certificate authority. Seed otherwise uses its self-signed root.
+            description: Set true to chain SPIRE to the operator’s certificate authority. With false, the seed uses its self-signed root.
             type: boolean
+            default: false
           externalAddress:
             description: IP address or DNS name of the SPIRE host as seen by newly allocated
               NICo nodes. Required for NICo. Pre-provisioned nodes receive this address during provisioning.
@@ -97,13 +99,15 @@ $defs:
       cniName:
         description: CNI plugin installed on the cluster for pod networking.
         enum: [ovn-kubernetes, '']
+        default: ovn-kubernetes
       cniVersion:
         description: Optional OVN-Kubernetes version to install. Omitting it selects the default built
           into the node agent.
         type: string
       controlPlaneVIP:
         description: Stable IPv4 address advertised by kube-vip for the Kubernetes API.
-          The VIP must be outside the pod and service CIDRs.
+          The VIP must be outside the pod and service CIDRs. A single pre-provisioned node can use
+          its own IP as the endpoint when this field is omitted.
         type: string
       podCidr:
         description: CIDR used for pod addresses. Supply multiple ranges as a
@@ -114,7 +118,8 @@ $defs:
           from the pod ranges.
         type: string
       nodeAgentPort:
-        description: TCP port on which bootstrap contacts the node agent over gRPC. The default is 15005.
+        description: TCP port on which bootstrap contacts the node agent over gRPC.
+        default: '15005'
         oneOf:
           - type: string
             pattern: ^[0-9]*$
@@ -122,22 +127,23 @@ $defs:
             minimum: 1
             maximum: 65535
       etcdEncryption:
-        description: Enables encryption at rest for Kubernetes API data stored in etcd. Defaults to true.
+        description: Enables encryption at rest for Kubernetes API data stored in etcd.
         type: boolean
+        default: true
       kubeletConfig:
         description: Kubelet resource reservations applied to cluster nodes during bootstrap.
         type: object
         additionalProperties: false
         properties:
           systemReservedMemory:
-            description: Amount of node memory kubelet reserves for operating-system processes, expressed
-              as a Kubernetes quantity such as 512Mi.
+            description: Memory the kubelet reserves for operating-system processes, expressed as a Kubernetes quantity.
             type: string
+            default: 16Gi
       oidcProviders:
         description: OpenID Connect providers trusted by the cluster’s Kubernetes API servers.
-          Configure up to five at creation on Kubernetes 1.34 or later. Omitting the list leaves OIDC
-          unconfigured.
+          Configure up to five at creation on Kubernetes 1.34 or later.
         type: array
+        default: []
         maxItems: 5
         items:
           $ref: '#/$defs/oidcProvider'
@@ -177,10 +183,12 @@ $defs:
         description: Optional prefix applied to each group name obtained from groupsClaim. Reserved identity
           prefixes are rejected.
         type: string
+        default: ''
       requiredClaims:
         description: Map of additional token claim names to the exact string values the API server requires
           for authentication.
         type: object
+        default: {}
         additionalProperties:
           type: string
       caBundle:
@@ -231,9 +239,9 @@ $defs:
                 type: string
                 format: uuid
               apiName:
-                description: Name used in NICo REST request paths. Defaults to forge. Specify the API name
-                  served by a self-hosted endpoint when it differs.
+                description: Name used in NICo REST request paths. Set this when a self-hosted endpoint uses a different API name.
                 type: string
+                default: forge
           controlPlane:
             description: Number, machine types, networking and operating-system release to request for
               the cluster’s control plane.

@@ -8,6 +8,8 @@ An operator passes an `NVKEManagementPlane` file to `nvkectl bootstrap site`. Th
 | [NVKEInstallManifest](../../cli/schemas/v1alpha1/install-manifest.schema.yaml) | The customer’s chosen release tool publishes the manifest. | The operator verifies the manifest. The CLI uses it to locate the seed and optional management plane bundles and discover which settings the operator can supply. |
 | [NVKEManagementPlane](../../cli/schemas/v1alpha1/management-plane.schema.yaml) | The operator supplies the management plane configuration. | The operator passes this file to `nvkectl bootstrap site`. It pins the completed install manifest and describes the nodes, network and identity for the management cluster. |
 
+The versioned schemas in `cli/schemas/v1alpha1/` are public inputs for release tools, editors and CI. A JSON Schema `default` documents the value that omission means. Validation leaves the document as written, including the bytes used for digest verification. For a value derived during bootstrap, such as the SPIFFE trust domain, the field description gives the rule. Open install-manifest literals still need an explicit value before bootstrap.
+
 ## What the operator chooses
 
 nvkectl installs the **seed bundle** on a temporary bootstrap cluster. Its controllers provision the management cluster. A **full** export also references a **management plane bundle** in the `managementPlane` field. nvkectl installs this bundle on the new cluster. With a **seed-only** export, the operator installs the management plane software independently after bootstrap. Operators who already have a cluster can apply the management plane bundle directly using Helmfile.

@@ -3,7 +3,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
 description: Install manifest contains the information required to deploy the NVKE Controller Stack on the temporary seed and
-  optionally on the permanent NVK Management Plane host cluster. Describes the infrastructure provider for the management plane
+  optionally on the permanent NVKE Management Plane host cluster. Describes the infrastructure provider for the management plane
   host cluster nodes, references the deployment bundles and declares the inputs nvkectl may pass to each bundle at install time.
 type: object
 additionalProperties: false
@@ -99,6 +99,7 @@ $defs:
           source and destination. The destination identifies the Helm release that needs the value
           and the chart values key to set (path).
         type: array
+        default: []
         uniqueItems: true
         items:
           oneOf:
