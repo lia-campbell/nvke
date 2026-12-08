@@ -73,6 +73,7 @@ func TestInstallContracts(t *testing.T) {
 			{"seed excludes the management endpoint", "seed", "provisioned", "builtin.managementPlane.name", "builtin.managementPlane.controlPlaneEndpoint"},
 			{"management plane excludes OIDC providers", "managementPlane", "provisioned", "spire.trustDomain", "cluster.oidcProviders"},
 			{"NICo seed excludes provisioned node thumbprints", "seed", "nico", "builtin.seed.tpmAttestorEnabled", "builtin.managementPlane.tpmEkThumbprints"},
+			{"provisioned seed excludes NICo SPIRE address", "seed", "provisioned", "spire.trustDomain", "spire.externalAddress"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				manifest := readYAML(t, manifestFile)
@@ -104,30 +105,116 @@ func TestInstallContracts(t *testing.T) {
 		require.Equal(t, wantRef, objectField(t, plane, "spec")["installManifestRef"])
 	})
 
-	for _, role := range []string{"seed", "managementPlane"} {
-		t.Run(role+" literal setting", func(t *testing.T) {
+	t.Run("InstallManifest fields", func(t *testing.T) {
+		oldLiteral := map[string]any{
+			"from": "constant", "value": "250m", "type": "quantity",
+			"to": map[string]any{"component": "nvke-controller", "path": "resources.requests.cpu"},
+		}
+		checkExampleFields(t, manifestFile, []fieldCase{
+			{"old kind", "kind", "NVKEInstallManifest", false},
+			{"tagged bundle", "spec.seed.location", "oci://registry.example/nvke/seed:latest", false},
+			{"tag inside repository path", "spec.seed.location", "oci://registry.example/nvke:tag/seed", false},
+			{"nested local archive", "spec.seed.location", "file:./bundles/seed.tar.gz", true},
+			{"local archive traverses parent", "spec.seed.location", "file:./bundles/../seed.tar.gz", false},
+			{"old literal source", "spec.managementPlane.installTimeSettings", []any{oldLiteral}, false},
+		}, publish, bootstrap)
+	})
+
+	t.Run("ManagementPlane fields", func(t *testing.T) {
+		pin := "@sha256:" + strings.Repeat("a", 64)
+		badIP := map[string]any{"name": "node1", "ip": "invalid"}
+		emptyThumbprint := map[string]any{"name": "node1", "ip": "192.0.2.1", "tpmEkThumbprint": ""}
+		checkExampleFields(t, planeFile, []fieldCase{
+			{"old kind", "kind", "NVKEManagementPlane", false},
+			{"nested local manifest", "spec.installManifestRef", "file:./manifests/install.yaml" + pin, true},
+			{"manifest path traverses parent", "spec.installManifestRef", "file:./manifests/../install.yaml" + pin, false},
+			{"missing Kubernetes version", "spec.cluster.k8sVersion", nil, false},
+			{"missing pod range", "spec.cluster.podCidr", nil, false},
+			{"missing service range", "spec.cluster.serviceCidr", nil, false},
+			{"empty CNI", "spec.cluster.cniName", "", false},
+			{"invalid node IP", "spec.cluster.nodes", []any{badIP}, false},
+			{"empty thumbprint", "spec.cluster.nodes", []any{emptyThumbprint}, false},
+			{"empty control plane VIP", "spec.cluster.controlPlaneVIP", "", false},
+			{"IPv6 control plane VIP", "spec.cluster.controlPlaneVIP", "2001:db8::1", false},
+			{"empty node agent port", "spec.cluster.nodeAgentPort", "", false},
+			{"zero node agent port", "spec.cluster.nodeAgentPort", "0", false},
+			{"lowest node agent port", "spec.cluster.nodeAgentPort", 1, true},
+			{"highest node agent port", "spec.cluster.nodeAgentPort", "65535", true},
+			{"quoted port exceeds limit", "spec.cluster.nodeAgentPort", "65536", false},
+			{"numeric port exceeds limit", "spec.cluster.nodeAgentPort", 65536, false},
+		}, managementPlane)
+	})
+
+	t.Run("single provisioned node without a VIP", func(t *testing.T) {
+		plane := readYAML(t, planeFile)
+		cluster := objectField(t, objectField(t, plane, "spec"), "cluster")
+		cluster["nodes"] = []any{map[string]any{"name": "node1", "ip": "192.0.2.1"}}
+		delete(cluster, "controlPlaneVIP")
+		require.NoError(t, managementPlane.Validate(plane))
+	})
+
+	for _, tc := range []struct{ name, role string }{
+		{"seed-only manifest", "seed"},
+		{"full manifest", "managementPlane"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			manifest := readYAML(t, manifestFile)
 			spec := objectField(t, manifest, "spec")
-			if role == "seed" {
-				delete(spec, "managementPlane") // Exercise a seed-only manifest.
+			if tc.role == "seed" {
+				delete(spec, "managementPlane")
 			}
 			setting := map[string]any{
 				"from": "literal",
 				"type": "quantity",
 				"to":   map[string]any{"component": "nvke-controller", "path": "resources.requests.cpu"},
 			}
-			objectField(t, spec, role)["installTimeSettings"] = []any{setting}
+			objectField(t, spec, tc.role)["installTimeSettings"] = []any{setting}
 
-			require.NoError(t, publish.Validate(manifest), "NVKR may omit the literal value")
+			require.NoError(t, publish.Validate(manifest), "the release producer may omit the literal value")
 			require.Error(t, bootstrap.Validate(manifest), "bootstrap requires the literal value")
 
 			setting["value"] = nil
-			require.NoError(t, publish.Validate(manifest), "NVKR may leave the literal null")
+			require.NoError(t, publish.Validate(manifest), "the release producer may leave the literal null")
 			require.Error(t, bootstrap.Validate(manifest), "bootstrap rejects null")
 
 			setting["value"] = "250m"
 			require.NoError(t, publish.Validate(manifest))
 			require.NoError(t, bootstrap.Validate(manifest))
+		})
+	}
+}
+
+type fieldCase struct {
+	name, path string
+	value      any // nil removes the property from the example.
+	valid      bool
+}
+
+func checkExampleFields(t *testing.T, file string, cases []fieldCase, schemas ...*jsonschema.Schema) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := readYAML(t, file)
+			parent := doc
+			keys := strings.Split(tc.path, ".")
+			for _, key := range keys[:len(keys)-1] {
+				parent = objectField(t, parent, key)
+			}
+			key := keys[len(keys)-1]
+			if tc.value == nil {
+				require.Contains(t, parent, key)
+				delete(parent, key)
+			} else {
+				parent[key] = tc.value
+			}
+			for _, schema := range schemas {
+				err := schema.Validate(doc)
+				if tc.valid {
+					require.NoError(t, err, "%s in %s", tc.path, schema.Location)
+				} else {
+					require.Error(t, err, "%s in %s", tc.path, schema.Location)
+				}
+			}
 		})
 	}
 }

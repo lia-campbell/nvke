@@ -80,7 +80,7 @@ $defs:
     required: [k8sVersion, podCidr, serviceCidr]
     properties:
       nodes:
-        description: Supply an odd number of nodes when the install manifest selects the provisioned provider.
+        description: Supply an odd number of nodes when the InstallManifest selects the provisioned provider.
           Each node must have a distinct name and IP address. NICo allocates its own nodes.
         type: array
         items:
@@ -120,9 +120,7 @@ $defs:
           planes require a VIP outside the pod and service CIDRs. A single pre-provisioned node can use
           its own IP as the endpoint when this field is omitted.
         type: string
-        anyOf:
-          - format: ipv4
-          - const: ''
+        format: ipv4
       podCidr:
         description: CIDR used for pod addresses. Supply multiple ranges as a
           comma-separated string. Each range must be disjoint from the service range.
@@ -223,7 +221,7 @@ $defs:
     properties:
       nico:
         description: NICo configuration for allocating the management plane cluster's nodes. Required when
-          the install manifest selects nico. Tenant clusters supply their own provider configuration.
+          the InstallManifest selects nico. Tenant clusters supply their own provider configuration.
         type: object
         additionalProperties: false
         required: [orgID, remote, controlPlane, releases]

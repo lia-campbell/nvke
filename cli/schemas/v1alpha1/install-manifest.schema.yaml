@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: NVKE Install Manifest identifies the seed cluster bundle, the optional management plane
-  cluster bundle, and the install-time settings for one bootstrap infrastructure provider. The bundles
-  belong to one NVKE release, the set of build and deployment artifacts produced by one NVKR run.
+description: NVKE Install Manifest identifies the bundles a release producer supplies for one bootstrap
+  infrastructure provider and the settings nvkectl may supply at install time. The seed cluster bundle
+  and the optional management plane cluster bundle belong to the same NVKE release.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
@@ -16,13 +16,13 @@ properties:
     description: Type of NVKE object described by this document.
     const: InstallManifest
   metadata:
-    description: Install manifest metadata.
+    description: InstallManifest metadata.
     type: object
     additionalProperties: false
     required: [name]
     properties:
       name:
-        description: Name of this install manifest. Use lowercase letters, digits and internal hyphens.
+        description: Name of this InstallManifest. Use lowercase letters, digits and internal hyphens.
         $ref: '#/$defs/dnsLabel'
   spec:
     description: Infrastructure provider and bundles nvkectl uses during bootstrap.
@@ -92,7 +92,7 @@ $defs:
         const: helmfile
       location:
         description: OCI registry and repository without a tag or digest. For local development, use
-          file:./ followed by the path to a .tar.gz archive relative to the install manifest's directory.
+          file:./ followed by the path to a .tar.gz archive relative to the InstallManifest file's directory.
         type: string
         anyOf:
           - pattern: '^oci://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\[[0-9A-Fa-f:]+\])(:[0-9]+)?(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)+$'
@@ -114,18 +114,18 @@ $defs:
             - $ref: '#/$defs/literalSetting'
             - $ref: '#/$defs/resolvedSetting'
   literalSetting:
-    description: Install-time setting whose value is written directly in this manifest. The producer can
+    description: Install-time setting whose value is written directly in the InstallManifest. The release producer can
       supply the value or leave it for the operator to fill in before bootstrap.
     type: object
     additionalProperties: false
     required: [from, type, to]
     properties:
       from:
-        description: Reads this setting's value field.
+        description: Takes the value from this setting's value field.
         const: literal
       type:
-        description: For a quantity, nvkectl parses the string as a Kubernetes resource quantity and requires
-          a value greater than zero, such as 250m or 512Mi. A fraction is a number from 0 to 1.
+        description: Type of the literal value. For a quantity, nvkectl requires a positive Kubernetes resource
+          quantity such as 250m or 512Mi. A boolean is true or false. A fraction is a number from 0 to 1.
           A string accepts up to 128 letters, digits, dots, underscores or hyphens.
         enum: [quantity, boolean, fraction, string]
       value:
@@ -146,7 +146,8 @@ $defs:
           type: {const: string}
           value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
   resolvedSetting:
-    description: Install-time setting that preserves the source value's type, including booleans and lists.
+    description: Install-time setting whose value nvkectl resolves from a named source.
+      The value keeps the source's type, including booleans and lists.
     type: object
     additionalProperties: false
     required: [from, to]
@@ -197,7 +198,7 @@ $defs:
         pattern: '^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*(\[name=[A-Za-z_][A-Za-z0-9_]*\]\.value)?$'
   bootstrap:
     $anchor: bootstrap
-    description: Completed install manifest accepted by bootstrap. Every literal setting must have a non-null value.
+    description: Completed InstallManifest accepted by bootstrap. Every literal setting must have a non-null value.
     $ref: '#'
     properties:
       spec:
