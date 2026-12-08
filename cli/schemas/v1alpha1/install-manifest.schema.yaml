@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: Install manifest contains the information required to deploy the NVKE Controller Stack on the temporary seed and
-  optionally on the permanent NVKE Management Plane host cluster. Describes the infrastructure provider for the management plane
-  host cluster nodes, references the deployment bundles and declares the inputs nvkectl may pass to each bundle at install time.
+description: The release producer selects one bootstrap infrastructure provider per install manifest.
+  The manifest identifies the seed cluster bundle, the optional management plane cluster bundle,
+  and the settings nvkectl may supply to each.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
@@ -23,37 +23,36 @@ properties:
     properties:
       name:
         description: Name of this install manifest. Use lowercase letters, digits and internal hyphens.
-        $ref: '#/$defs/name'
+        $ref: '#/$defs/dnsLabel'
   spec:
-    description: Infrastructure provider and deploy bundles selected for this release.
+    description: Infrastructure provider and bundles selected for this release.
     type: object
     additionalProperties: false
     required: [bootstrapInfraProvider, seed]
     properties:
       bootstrapInfraProvider:
-        description: Infrastructure provider for the nodes used to form the management plane host cluster. Provisioned indicates
-          existing nodes, while nico indicates allocation via CAPNICo.
+        description: Selects how bootstrap obtains management plane nodes. With provisioned, the operator lists
+          existing nodes in NVKEManagementPlane. With nico, the operator supplies NICo configuration for CAPNICo to allocate them.
         enum: [provisioned, nico]
       seed:
-        description: Seed cluster deploy bundle details. The bundle is installed on the temporary cluster and supplies the controllers
-          that provision the management plane host cluster.
+        description: Bundle installed on the temporary seed cluster. Its controllers provision the management plane cluster.
         $ref: '#/$defs/bundle'
         properties:
           installTimeSettings:
             items:
               properties:
                 from:
-                  not: {const: managementPlane.controlPlaneEndpoint}
+                  $ref: '#/$defs/seedSources'
       managementPlane:
-        description: Optional details of the NVKE management plane bundle to be installed on the bootstrapped management cluster.
-          When omitted, the operator installs the management plane software independently after bootstrap.
+        description: Bundle installed on the newly provisioned management plane cluster.
+          Omit it to let the operator install the management plane software independently.
         $ref: '#/$defs/bundle'
         properties:
           installTimeSettings:
             items:
               properties:
                 from:
-                  enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
+                  $ref: '#/$defs/managementPlaneSources'
     if:
       properties:
         bootstrapInfraProvider: {const: nico}
@@ -76,8 +75,9 @@ properties:
                   from:
                     not: {const: spire.externalAddress}
 $defs:
-  name:
+  dnsLabel:
     type: string
+    maxLength: 63
     pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
   digest:
     type: string
@@ -91,19 +91,21 @@ $defs:
         description: Deployment tool that nvkectl invokes to install the bundle on its target cluster.
         const: helmfile
       location:
-        description: For published bundles, the OCI registry and repository without a tag or digest. The
-          digest field selects the immutable subject. A local development manifest may use a relative file:./
-          archive with the explicit unsigned-local option.
+        description: OCI registry and repository without a tag or digest. For local development, use
+          file:./ followed by the path to a .tar.gz archive relative to the install manifest's directory.
         type: string
-        pattern: '^(oci://[^@ ]+/[^@: ]+|file:\./[a-zA-Z0-9._-]+\.tar\.gz)$'
+        anyOf:
+          - pattern: '^oci://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\[[0-9A-Fa-f:]+\])(:[0-9]+)?(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)+$'
+          - pattern: '^file:\./([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\.tar\.gz$'
+            not:
+              pattern: '(^file:\./|/)\.{1,2}/'
       digest:
-        description: SHA-256 of the OCI manifest for a published bundle or of the archive file for a local
-          bundle. Use the sha256 prefix followed by a colon and 64 lowercase hexadecimal digits.
+        description: SHA-256 digest of the OCI manifest for a published bundle or of the exact archive bytes for a local bundle.
         $ref: '#/$defs/digest'
       installTimeSettings:
-        description: Install time settings nvkectl may apply. Each binding names a value
-          source and destination. The destination identifies the Helm release that needs the value
-          and the chart values key to set (path).
+        description: Install-time settings nvkectl may apply. Each setting binds a source to a chart value.
+          nvkectl must reject two settings in the same bundle with the same to.component and to.path,
+          even when their sources or values differ.
         type: array
         default: []
         uniqueItems: true
@@ -151,7 +153,14 @@ $defs:
     required: [from, to]
     properties:
       from:
-        description: Named source that nvkectl resolves at install time.
+        description: >-
+          clusterName is the management plane cluster's metadata.name. bootstrap.clusterName is the temporary
+          seed cluster's name. spire.trustDomain, spire.upstreamCA, spire.externalAddress, cluster.nodeAgentPort,
+          and cluster.oidcProviders read the corresponding management plane settings after defaulting.
+          cluster.tpmEkThumbprints collects the configured node thumbprints in inventory order.
+          spire.tpmAttestorEnabled is true when mutual TLS is enabled and either a node has a thumbprint
+          or NICo allocates the nodes. managementPlane.controlPlaneEndpoint is the Kubernetes API host
+          for the new cluster, usually the control plane VIP or the IP of a single provisioned node.
         enum:
           - clusterName
           - bootstrap.clusterName
@@ -165,16 +174,20 @@ $defs:
           - spire.tpmAttestorEnabled
       to:
         $ref: '#/$defs/settingDestination'
+  seedSources:
+    enum: [constant, clusterName, bootstrap.clusterName, spire.trustDomain, spire.upstreamCA, spire.externalAddress,
+      cluster.nodeAgentPort, cluster.oidcProviders, cluster.tpmEkThumbprints, spire.tpmAttestorEnabled]
+  managementPlaneSources:
+    enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
   settingDestination:
     description: Chart value that the release producer has qualified for install-time configuration.
-      Each destination may appear once per bundle.
     type: object
     additionalProperties: false
     required: [component, path]
     properties:
       component:
         description: Name of the Helm release in this bundle that receives the value.
-        $ref: '#/$defs/name'
+        $ref: '#/$defs/dnsLabel'
       path:
         description: Dot-separated chart values keys. A key starts with a letter or underscore and
           may also contain digits and hyphens. For a Kubernetes environment list, the suffix
@@ -183,6 +196,7 @@ $defs:
         pattern: '^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*(\[name=[A-Za-z_][A-Za-z0-9_]*\]\.value)?$'
   bootstrap:
     $anchor: bootstrap
+    description: Completed install manifest accepted by bootstrap. Every literal setting must have a non-null value.
     $ref: '#'
     properties:
       spec:
@@ -192,6 +206,7 @@ $defs:
           managementPlane:
             $ref: '#/$defs/completedBundle'
   completedBundle:
+    description: Bundle with a value supplied for every literal setting. A string setting may use an empty string.
     properties:
       installTimeSettings:
         items:
