@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: NVKE Install Manifest identifies the bundles a release producer supplies for one bootstrap
-  infrastructure provider and the settings nvkectl may supply at install time. The seed cluster bundle
-  and the optional management plane cluster bundle belong to the same NVKE release.
+description: NVKE Install Manifest tells nvkectl what to install during bootstrap. The release producer
+  lists the bundle for the temporary seed cluster. A second, optional bundle from the same release
+  contains the software for the new management plane cluster. The manifest specifies whether bootstrap
+  uses existing nodes or asks NICo to allocate them. Each install-time setting tells nvkectl where to
+  get a value and which component and field to apply it to.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
@@ -103,7 +105,7 @@ $defs:
         description: SHA-256 digest of the OCI manifest for a published bundle or of the exact archive bytes for a local bundle.
         $ref: '#/$defs/digest'
       installTimeSettings:
-        description: Install-time settings nvkectl may apply. Each setting supplies a value to a chart.
+        description: Install-time settings nvkectl may apply to components in this bundle.
           nvkectl must reject two settings in the same bundle with the same to.component and to.path,
           even when their sources or values differ.
         type: array
@@ -129,7 +131,7 @@ $defs:
           A string accepts up to 128 letters, digits, dots, underscores or hyphens.
         enum: [quantity, boolean, fraction, string]
       value:
-        description: Literal passed to the Helm release. Bootstrap requires a non-null value.
+        description: Literal passed to the component. Bootstrap requires a non-null value.
       to:
         $ref: '#/$defs/settingDestination'
     oneOf:
@@ -182,17 +184,18 @@ $defs:
   managementPlaneSources:
     enum: [literal, spire.trustDomain, spire.upstreamCA, builtin.managementPlane.name, builtin.managementPlane.controlPlaneEndpoint]
   settingDestination:
-    description: Chart value that the release producer has qualified for install-time configuration.
+    description: Component and field that the release producer has qualified for install-time configuration.
     type: object
     additionalProperties: false
     required: [component, path]
     properties:
       component:
-        description: Name of the Helm release in this bundle that receives the value.
+        description: Name of the component in this bundle that receives the setting.
+          For Helmfile bundles, use the release name from releases[].name.
         $ref: '#/$defs/dnsLabel'
       path:
-        description: Dot-separated chart values keys. A key starts with a letter or underscore and
-          may also contain digits and hyphens. For a Kubernetes environment list, the suffix
+        description: For Helmfile bundles, use dot-separated keys in the chart values. A key starts with
+          a letter or underscore and may also contain digits and hyphens. For a Kubernetes environment list, the suffix
           [name=VARIABLE].value sets one literal string entry by name and preserves the other entries.
         type: string
         pattern: '^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*(\[name=[A-Za-z_][A-Za-z0-9_]*\]\.value)?$'
