@@ -64,7 +64,7 @@ properties:
               items:
                 properties:
                   from:
-                    not: {const: cluster.tpmEkThumbprints}
+                    not: {const: builtin.managementPlane.tpmEkThumbprints}
     else:
       properties:
         seed:
@@ -152,25 +152,34 @@ $defs:
     required: [from, to]
     properties:
       from:
-        description: Named source nvkectl reads from the ManagementPlane document or derives during bootstrap.
+        description: >-
+          A name without the builtin prefix is a field path under spec in the ManagementPlane document.
+          nvkectl reads that field after defaulting. It computes the builtin values during bootstrap.
+          builtin.managementPlane.name is metadata.name of the ManagementPlane document.
+          builtin.managementPlane.controlPlaneEndpoint is the Kubernetes API host of the management plane cluster.
+          builtin.managementPlane.tpmEkThumbprints lists the configured node thumbprints in inventory order.
+          builtin.seed.name is the name of the seed cluster.
+          builtin.seed.tpmAttestorEnabled is true when mutual TLS is on and either a node has a thumbprint
+          or NICo allocates the nodes.
         enum:
-          - clusterName
-          - bootstrap.clusterName
           - spire.trustDomain
           - spire.upstreamCA
-          - managementPlane.controlPlaneEndpoint
           - spire.externalAddress
           - cluster.nodeAgentPort
           - cluster.oidcProviders
-          - cluster.tpmEkThumbprints
-          - spire.tpmAttestorEnabled
+          - builtin.managementPlane.name
+          - builtin.managementPlane.controlPlaneEndpoint
+          - builtin.managementPlane.tpmEkThumbprints
+          - builtin.seed.name
+          - builtin.seed.tpmAttestorEnabled
       to:
         $ref: '#/$defs/settingDestination'
   seedSources:
-    enum: [literal, clusterName, bootstrap.clusterName, spire.trustDomain, spire.upstreamCA, spire.externalAddress,
-      cluster.nodeAgentPort, cluster.oidcProviders, cluster.tpmEkThumbprints, spire.tpmAttestorEnabled]
+    enum: [literal, spire.trustDomain, spire.upstreamCA, spire.externalAddress, cluster.nodeAgentPort,
+      cluster.oidcProviders, builtin.managementPlane.name, builtin.seed.name, builtin.managementPlane.tpmEkThumbprints,
+      builtin.seed.tpmAttestorEnabled]
   managementPlaneSources:
-    enum: [literal, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
+    enum: [literal, spire.trustDomain, spire.upstreamCA, builtin.managementPlane.name, builtin.managementPlane.controlPlaneEndpoint]
   settingDestination:
     description: Chart value that the release producer has qualified for install-time configuration.
     type: object

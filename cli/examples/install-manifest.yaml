@@ -13,7 +13,7 @@ spec:
     location: oci://172.26.0.1:5123/nvke/install-seed
     digest: sha256:0855c957525cbd3e2c708d586634477ccb80cbc45145a7117a0b6ac034fe90e3
     installTimeSettings:
-      - from: bootstrap.clusterName
+      - from: builtin.seed.name
         to:
           component: spire
           path: global.spire.clusterName
@@ -29,11 +29,11 @@ spec:
         to:
           component: spire
           path: spire-server.upstreamAuthority.disk.enabled
-      - from: spire.tpmAttestorEnabled
+      - from: builtin.seed.tpmAttestorEnabled
         to:
           component: spire
           path: spire-server.nodeAttestor.tpmDirect.enabled
-      - from: cluster.tpmEkThumbprints
+      - from: builtin.managementPlane.tpmEkThumbprints
         to:
           component: spire
           path: spire-server.nodeAttestor.tpmDirect.hashes
@@ -50,7 +50,7 @@ spec:
     location: oci://172.26.0.1:5123/nvke/install-site
     digest: sha256:56983510bde6ba403022b950defef3548cc0fb1ef98a1a69e79f3d83d35a0533
     installTimeSettings:
-      - from: clusterName
+      - from: builtin.managementPlane.name
         to:
           component: spire
           path: global.spire.clusterName
@@ -68,7 +68,7 @@ spec:
         to:
           component: nvke-controller
           path: resources.requests.cpu
-      - from: managementPlane.controlPlaneEndpoint
+      - from: builtin.managementPlane.controlPlaneEndpoint
         to:
           component: nvke-controller
           path: spiffe.spire.serverAddress

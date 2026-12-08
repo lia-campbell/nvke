@@ -28,4 +28,4 @@ spec:
   spire:
     # Supply the signing CA through NVKECTL_SPIRE_CA_CERT_FILE and NVKECTL_SPIRE_CA_KEY_FILE.
     upstreamCA: true
-  installManifestRef: file:./install-manifest.yaml@sha256:9b8e8666e60ec7eb944b5530fb9d48db3182f45b5ec937a3894e176a117e18c9
+  installManifestRef: file:./install-manifest.yaml@sha256:f3098e17a44179260ff2bff26a5a0a7d601d685420b349d767df7ba8e9b4ad3d
