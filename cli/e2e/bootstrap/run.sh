@@ -869,6 +869,7 @@ log "allowlisting ${expected_nodes} EK thumbprint(s)"
 
 if [ -n "${CONTROL_PLANE_VIP}" ]; then
   log "starting the FRR BGP speaker for control-plane VIP ${CONTROL_PLANE_VIP}"
+  defer teardown_bgp_speaker
   start_bgp_speaker || exit 1
 fi
 

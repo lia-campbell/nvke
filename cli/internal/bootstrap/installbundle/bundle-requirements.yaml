@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Helm release names and the Kubernetes objects they must render.
+required:
+  cert-manager: Deployment/cert-manager
+  capi-core: Deployment/capi-controller-manager
+  capi-bootstrap: Deployment/capi-kubeadm-bootstrap-controller-manager
+  capi-control-plane: Deployment/capi-kubeadm-control-plane-controller-manager
+  nvke-controller: Deployment/nvke-controller
+  postgres: Deployment/postgres-postgresql
+  spire: StatefulSet/spire-server
+  spire-crds: CustomResourceDefinition/clusterspiffeids.spire.spiffe.io
+  temporal: Deployment/temporal-frontend
+infrastructure:
+  provisioned-provider: Deployment/provisioned-controller-manager
+  capnico: Deployment/controller-manager
+providerByRole:
+  seed: {provisioned: provisioned-provider, nico: capnico}
+  site: {provisioned: capnico, nico: capnico}
+forbidden: [nico-sim, nico-simulator]

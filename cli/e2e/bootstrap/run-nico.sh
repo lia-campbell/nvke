@@ -544,6 +544,7 @@ log "PASS: the nico site spec renders for the stack install, carrying its site n
 if [ -n "${CONTROL_PLANE_VIP}" ]; then
   command -v jq >/dev/null 2>&1 || fail "jq is required for the control-plane VIP checks"
   log "starting the FRR BGP speaker for control-plane VIP ${CONTROL_PLANE_VIP}"
+  defer teardown_bgp_speaker
   start_bgp_speaker || exit 1
 fi
 

@@ -16,6 +16,9 @@
 #                               the node, the stack config and credentials,
 #                               nico-sim, the files the flow needs; writes a
 #                               workspace and its env.sh
+#   hack/local-site.sh setup-before-simulator [COUNT]
+#                               prepare the manifest lab inventory, leaving
+#                               release publication and NICo startup separate
 #   hack/local-site.sh status   what is up
 #   hack/local-site.sh down     delete tenant clusters, nico-sim, the node and the workspace
 #
@@ -38,6 +41,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKSPACE="${NVKE_LOCAL_SITE_DIR:-${HOME}/nvke-local-site}"
 SITE="local-site"
 NODE="nvkectl-e2e-node1"
+NODE_COUNT=1
 NODE_NETWORK="${NVKECTL_E2E_NETWORK:-nvkectl-e2e-nodes}"
 # The node's address on the substrate's default subnet. NVKECTL_E2E_NETWORK
 # may name another network of that subnet; the substrate's subnet and name
@@ -79,7 +83,16 @@ CNI_BUNDLE_DIR="${CNI_BUNDLE_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/nvke-local-s
 
 log() { printf '[local-site] %s\n' "$*" >&2; }
 die() { printf 'local-site: %s\n' "$*" >&2; exit 1; }
-mk() { make -C "${REPO}" --no-print-directory "$@"; }
+mk() {
+  if [[ -n "${NVKE_LOCAL_SITE_NODES_BINARY:-}" && "$1" == -C && "$2" == cli ]]; then
+    case "$3" in
+      nodes-up) (cd "${REPO}/cli" && "${NVKE_LOCAL_SITE_NODES_BINARY}" up); return ;;
+      nodes-down) (cd "${REPO}/cli" && "${NVKE_LOCAL_SITE_NODES_BINARY}" down); return ;;
+      nodes-hosts) (cd "${REPO}/cli" && "${NVKE_LOCAL_SITE_NODES_BINARY}" hosts); return ;;
+    esac
+  fi
+  make -C "${REPO}" --no-print-directory "$@"
+}
 
 # containerd_env points nerdctl at the standalone containerd when the shell
 # does not already, so status and down see the node setup started.
@@ -168,18 +181,23 @@ node_up() {
   # NODE_IMAGE, cached by a tag that does not follow NODE_IMAGE, so both go.
   local rmi="nerdctl rmi ${NODE_IMAGE} \$(nerdctl images --filter reference=nvkectl-e2e/bootstrap-node --format '{{.Repository}}:{{.Tag}}')"
   if nerdctl inspect "${NODE}" --format '{{.State.Running}}' 2>/dev/null | grep -qx true; then
-    log "node ${NODE} is running"
+    local i
+    for ((i=2; i<=NODE_COUNT; i++)); do
+      nerdctl inspect "nvkectl-e2e-node${i}" --format '{{.State.Running}}' 2>/dev/null | grep -qx true ||
+        die "existing site has fewer than ${NODE_COUNT} running nodes; use a fresh profile or take the previous lab down first"
+    done
+    log "reusing ${NODE_COUNT} running site node(s)"
     nerdctl exec "${NODE}" dpkg-query -W "${CNI_CHARTS_PACKAGE}" >/dev/null 2>&1 ||
       die "the running node ${NODE} has no ${CNI_CHARTS_PACKAGE}, so the bootstrap would stop at InstallCNI; run make local-site-down, remove its images (${rmi}) and run setup again to rebuild them with the packages"
   else
-    cni_packages
+    if ! image_has_cni nerdctl; then cni_packages; fi
     if nerdctl image inspect "${NODE_IMAGE}" >/dev/null 2>&1 && ! image_has_cni nerdctl; then
       die "${NODE_IMAGE} has no ${CNI_CHARTS_PACKAGE}, so the bootstrap would stop at InstallCNI; remove it and the node image built from it (${rmi}) and run setup again to rebuild them with the packages"
     fi
     log "starting the container node (make -C cli nodes-up; the first run builds the node image)"
     # The build names the image after CAPD_KINDEST_NODE_IMAGE and the node
     # derives its own from NVKECTL_E2E_BASE_IMAGE, so both carry NODE_IMAGE.
-    NVKECTL_E2E_NODES=1 NVKECTL_E2E_REUSE=1 CAPD_KINDEST_NODE_IMAGE="${NODE_IMAGE}" NVKECTL_E2E_BASE_IMAGE="${NODE_IMAGE}" mk -C cli nodes-up
+    NVKECTL_E2E_NODES="${NODE_COUNT}" NVKECTL_E2E_REUSE=1 CAPD_KINDEST_NODE_IMAGE="${NODE_IMAGE}" NVKECTL_E2E_BASE_IMAGE="${NODE_IMAGE}" mk -C cli nodes-up
   fi
   # nodes-hosts records a SPIRE journal cursor per node under the attestation
   # baseline; right after nodes-up the agent may not have logged yet, so the
@@ -187,7 +205,7 @@ node_up() {
   export NVKECTL_E2E_ATTESTATION_BASELINE="${WORKSPACE}/.attestation-baseline.json"
   local attempt hosts err="${WORKSPACE}/.nodes-hosts.err"
   for attempt in 1 2 3 4 5 6; do
-    if hosts="$(NVKECTL_E2E_NODES=1 NVKECTL_E2E_HOSTS_CSV="${WORKSPACE}/hosts.csv" mk -C cli nodes-hosts 2>"${err}")"; then break; fi
+    if hosts="$(NVKECTL_E2E_NODES="${NODE_COUNT}" NVKECTL_E2E_HOSTS_CSV="${WORKSPACE}/hosts.csv" mk -C cli nodes-hosts 2>"${err}")"; then break; fi
     [[ "${attempt}" -lt 6 ]] || die "nodes-hosts failed six times: $(tail -n 3 "${err}" | tr '\n' ' ')"
     sleep 5
   done
@@ -261,6 +279,9 @@ attach_bootstrap_network() {
     set -- ${pair}
     iptables -C FORWARD -i "$1" -o "$2" -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i "$1" -o "$2" -j ACCEPT
   done
+  if ((NODE_COUNT > 1)); then
+    iptables -C FORWARD -i "${node_br}" -o "${node_br}" -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i "${node_br}" -o "${node_br}" -j ACCEPT
+  fi
   ip address replace "${SPIRE_VIP}/32" dev "${node_br}"
   log "bridged ${TENANT_NETWORK} and ${NODE_NETWORK}; SPIRE server address ${SPIRE_VIP} on ${node_br}"
 }
@@ -272,6 +293,9 @@ detach_bootstrap_network() {
   if kind_br="$(bridge_name nerdctl "${TENANT_NETWORK}" 2>/dev/null)"; then
     iptables -D FORWARD -i "${kind_br}" -o "${node_br}" -j ACCEPT 2>/dev/null || true
     iptables -D FORWARD -i "${node_br}" -o "${kind_br}" -j ACCEPT 2>/dev/null || true
+  fi
+  if ((NODE_COUNT > 1)); then
+    iptables -D FORWARD -i "${node_br}" -o "${node_br}" -j ACCEPT 2>/dev/null || true
   fi
   ip address del "${SPIRE_VIP}/32" dev "${node_br}" 2>/dev/null || true
 }
@@ -377,7 +401,7 @@ export CONTAINERD_ADDRESS="${CONTAINERD_ADDRESS:-/run/containerd-nerdctl/contain
 export BUILDKIT_HOST="${BUILDKIT_HOST:-unix:///run/buildkit-nerdctl/buildkitd.sock}"
 export CONTAINERD_NAMESPACE="${CONTAINERD_NAMESPACE:-default}"
 # The node's network and count, as the bootstrap substrate's targets read them.
-export NVKECTL_E2E_NETWORK="${NODE_NETWORK}" NVKECTL_E2E_NODES=1 NVKECTL_E2E_ATTESTATION_BASELINE="${WORKSPACE}/.attestation-baseline.json"
+export NVKECTL_E2E_NETWORK="${NODE_NETWORK}" NVKECTL_E2E_NODES="${NODE_COUNT}" NVKECTL_E2E_ATTESTATION_BASELINE="${WORKSPACE}/.attestation-baseline.json"
 # The image the bootstrap's seed cluster side-loads: the one the setup built
 # and tagged for the site.
 export NVKECTL_NVKE_CONTROLLER_IMAGE="${BOOTSTRAP_CONTROLLER_IMAGE}"
@@ -459,7 +483,7 @@ nico_sim_up() {
     # until down, so a rebuilt binary is picked up by the next setup after
     # a down.
     log "building nico-sim (make -C controller/nico-sim build)"
-    CGO_ENABLED=1 mk -C controller/nico-sim build >/dev/null
+    if [[ -z "${NVKE_LOCAL_SITE_SIM_BINARY:-}" ]]; then CGO_ENABLED=1 mk -C controller/nico-sim build >/dev/null; fi
     # nico-sim binds its port last, after its database, seed and Docker
     # checks, so an answer on the port while it starts can be another
     # process's; refuse a port that is already taken.
@@ -474,7 +498,7 @@ nico_sim_up() {
       # nothing here reads a console.
       export NICO_SIM_LOG_FORMAT=text NICO_VMS_VM_BACKEND=mock NICO_VMS_BGP_ENABLED=false NICO_VMS_CONSOLE_SSH_PORT=-1
       export NICO_CONTAINERS_ENABLED=true NICO_CONTAINERS_REQUIRE_HEALTHY=true NICO_CONTAINERS_NODE_NETWORK="${TENANT_NETWORK}" NICO_CONTAINERS_NODE_IMAGE="${NODE_IMAGE}"
-      nohup ./bin/nico-sim >"${WORKSPACE}/.nico-sim.log" 2>&1 &
+      nohup "${NVKE_LOCAL_SITE_SIM_BINARY:-./bin/nico-sim}" >"${WORKSPACE}/.nico-sim.log" 2>&1 &
       echo $! >"${pid_file}"
     )
   fi
@@ -488,10 +512,24 @@ nico_sim_up() {
 
 setup() {
   check_host
-  build_images
-  node_up
-  stage_images
+  if [[ -s "${WORKSPACE}/.node-count" && $(cat "${WORKSPACE}/.node-count") != "${NODE_COUNT}" ]]; then
+    die "this workspace already has a different node count; use a fresh profile or take it down first"
+  fi
+  printf '%s\n' "${NODE_COUNT}" >"${WORKSPACE}/.node-count"
+  if [[ "${1:-}" == defer-simulator ]]; then
+    # The manifest path gets workload images from its registry.
+    node_up
+  else
+    build_images
+    node_up
+    stage_images
+  fi
   write_inputs
+  if [[ "${1:-}" == defer-simulator ]]; then
+    log "Inventory for ${NODE_COUNT} simulated site node(s) is ready in ${WORKSPACE}/hosts.csv."
+    log "Source ${WORKSPACE}/env.sh and follow the Colima instructions in nvke-install-manifest-poc/demo/README.md to bootstrap the site."
+    return
+  fi
   nico_sim_up
   # The site's Kubernetes version is the node's: the node image ships one
   # kubelet, and a control plane newer than it leaves features the stack
@@ -603,11 +641,17 @@ down() {
     done
   fi
   if command -v nerdctl >/dev/null 2>&1; then
+    if [[ -s "${WORKSPACE}/.node-count" ]]; then read -r NODE_COUNT <"${WORKSPACE}/.node-count"; fi
+    if [[ -d "${WORKSPACE}/bgp" ]]; then
+      # shellcheck source=../cli/e2e/bootstrap/bgp-lib.sh
+      source "${REPO}/cli/e2e/bootstrap/bgp-lib.sh"
+      BGP_CONTAINER=nvke-local-site-bgp CONTROL_PLANE_VIP=172.26.1.1 teardown_bgp_speaker
+    fi
     detach_bootstrap_network
     unbridge_networks
     if nerdctl inspect "${NODE}" >/dev/null 2>&1; then
       log "removing the node (make -C cli nodes-down)"
-      NVKECTL_E2E_NODES=1 mk -C cli nodes-down >/dev/null || true
+      NVKECTL_E2E_NODES="${NODE_COUNT}" mk -C cli nodes-down >/dev/null || true
       ! nerdctl inspect "${NODE}" >/dev/null 2>&1 || die "the node ${NODE} is still present; run down again"
     fi
   fi
@@ -615,8 +659,15 @@ down() {
   log "down"
 }
 
+
 case "${1:-}" in
   setup) setup ;;
+  setup-before-simulator)
+    NODE_COUNT=${2:-1}
+    [[ $NODE_COUNT =~ ^[1-9][0-9]*$ ]] || die "expected a positive node count"
+    setup defer-simulator
+    ;;
+  start-simulator) containerd_env; is_workspace || die "prepare the lab first"; nico_sim_up ;;
   status) status ;;
   down) down ;;
   *) usage ;;

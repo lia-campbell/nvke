@@ -18,9 +18,10 @@ Generate a site spec file for a tier-0 cluster
 Write a complete site spec for "nvkectl bootstrap site" to standard output.
 
 The hosts come from a CSV so a real site can be described without repeating a
-flag per machine. The output needs no editing: every field is validated before
-anything is written, so a file this command produces is a file bootstrap site
-accepts.
+flag per machine. With --install-manifest, supply the digest-pinned OCI or local file
+reference verified by nvkr release export verify. Keep a local file relative to the
+generated NVKESite. Older NVKE-signed OCI manifests require --bundle-key. Fill in any null values under
+spec.install.settings before validating or bootstrapping the site.
 
 The CSV needs a header naming its columns, in any order. name and ip are
 required; tpm_ek_thumbprint is optional per row and enables TPM attestation for
@@ -61,9 +62,13 @@ nvkectl generate sitespec <cluster-name> [flags]
 ### Options
 
 ```
-  -h, --help[=true|false]   help for sitespec
-      --nodes string        Path to the node CSV, or '-' to read standard input (required)
-      --set stringArray     Set a field, as path=value. Repeatable. Accepts: cluster.cniName, cluster.cniVersion, cluster.controlPlaneVIP, cluster.etcdEncryption, cluster.k8sVersion, cluster.kubeletConfig.systemReservedMemory, cluster.nodeAgentPort, cluster.podCidr, cluster.serviceCidr, clusterName, spire.trustDomain, spire.upstreamCA
+      --bundle-key string                 Trusted cosign public key for OCI role bundles and legacy NVKE-signed OCI manifests
+      --bundle-offline-key[=true|false]   Verify signatures using the supplied key without a transparency log (private registry)
+      --bundle-plain-http strings         Allow HTTP for these OCI registry hosts
+  -h, --help[=true|false]                 help for sitespec
+      --install-manifest string           Digest-pinned OCI manifest or verified file:./path@sha256:<digest> for this site
+      --nodes string                      Path to the node CSV, or '-' to read standard input (required)
+      --set stringArray                   Set a field, as path=value. Repeatable. Accepts: cluster.cniName, cluster.cniVersion, cluster.controlPlaneVIP, cluster.etcdEncryption, cluster.k8sVersion, cluster.kubeletConfig.systemReservedMemory, cluster.nodeAgentPort, cluster.podCidr, cluster.serviceCidr, clusterName, spire.trustDomain, spire.upstreamCA
 ```
 
 ### Options inherited from parent commands
