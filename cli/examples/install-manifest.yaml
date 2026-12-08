@@ -3,7 +3,7 @@
 # Schema: ../schemas/v1alpha1/install-manifest.schema.yaml
 
 apiVersion: nvke.nvidia.com/v1alpha1
-kind: NVKEInstallManifest
+kind: InstallManifest
 metadata:
   name: nvke
 spec:

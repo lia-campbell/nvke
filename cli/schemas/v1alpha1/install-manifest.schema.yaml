@@ -14,7 +14,7 @@ properties:
     const: nvke.nvidia.com/v1alpha1
   kind:
     description: Type of NVKE object described by this document.
-    const: NVKEInstallManifest
+    const: InstallManifest
   metadata:
     description: Install manifest metadata.
     type: object
@@ -32,7 +32,7 @@ properties:
     properties:
       bootstrapInfraProvider:
         description: Selects how bootstrap obtains management plane nodes. With provisioned, the operator lists
-          existing nodes in NVKEManagementPlane. With nico, the operator supplies NICo configuration for CAPNICo to allocate them.
+          existing nodes in the ManagementPlane document. With nico, the operator supplies NICo configuration for CAPNICo to allocate them.
         enum: [provisioned, nico]
       seed:
         description: Bundle installed on the temporary seed cluster. Its controllers provision the management plane cluster.
@@ -146,7 +146,7 @@ $defs:
           type: {const: string}
           value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
   specBinding:
-    description: Value nvkectl resolves from NVKEManagementPlane or bootstrap state. It retains the
+    description: Value nvkectl resolves from the ManagementPlane document or from bootstrap state. It retains the
       source type, including booleans and lists.
     type: object
     additionalProperties: false

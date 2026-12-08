@@ -15,7 +15,7 @@ properties:
     const: nvke.nvidia.com/v1alpha1
   kind:
     description: Type of NVKE object described by this document.
-    const: NVKEManagementPlane
+    const: ManagementPlane
   metadata:
     description: Management plane metadata.
     type: object
@@ -59,7 +59,7 @@ properties:
               Only NICo supports this setting. It is required when bootstrap uses NICo with mutual TLS.
             type: string
       installManifestRef:
-        description: Immutable reference to the completed NVKEInstallManifest. For
+        description: Immutable reference to the completed InstallManifest. For
           file:./path@sha256:<hex>, the path is relative to this file's directory and the
           digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
           manifest digest of the YAML artifact.

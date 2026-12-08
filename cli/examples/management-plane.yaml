@@ -3,7 +3,7 @@
 # Schema: ../schemas/v1alpha1/management-plane.schema.yaml
 
 apiVersion: nvke.nvidia.com/v1alpha1
-kind: NVKEManagementPlane
+kind: ManagementPlane
 metadata:
   name: local-site
 spec:
@@ -28,4 +28,4 @@ spec:
   spire:
     # Supply the signing CA through NVKECTL_SPIRE_CA_CERT_FILE and NVKECTL_SPIRE_CA_KEY_FILE.
     upstreamCA: true
-  installManifestRef: file:./install-manifest.yaml@sha256:c0638e02437f511214ac7270413adb94253595664d384f0ea2b1ece81d587be0
+  installManifestRef: file:./install-manifest.yaml@sha256:1505da1b905209dbbd9dba8fa821f7c0049f20985b3f81d8e066a5825484c565
