@@ -30,26 +30,22 @@ properties:
     required: [cluster, installManifestRef]
     properties:
       cluster:
-        description: Kubernetes configuration for the cluster that hosts the NVKE management plane.
+        description: NVKE Management Plane host cluster details.
         $ref: '#/$defs/cluster'
       infra:
-        description: Infrastructure provisioning details for the host cluster.
+        description: Infrastructure provisioning details for the host cluster nodes.
         $ref: '#/$defs/infra'
       spire:
-        description: Workload identity configuration shared by the temporary seed cluster and the
-          management plane cluster. Establish the trust domain and certificate authority before provisioning
-          nodes.
+        description: Workload identity configuration.
         type: object
         additionalProperties: false
         properties:
           trustDomain:
             description: SPIFFE trust domain used by SPIRE. Use a lowercase DNS name. When omitted,
-              the CLI derives it from the seed cluster name, normally nvkectl-bootstrap.nke.local.
+              the CLI derives it from the cluster name.
             type: string
           upstreamCA:
-            description: Set true to chain SPIRE to the operator’s certificate authority. Supply the CA
-              certificate and key through NVKECTL_SPIRE_CA_CERT_FILE and NVKECTL_SPIRE_CA_KEY_FILE for
-              each run. Seed otherwise uses its self-signed root.
+            description: Set true to chain SPIRE to the operator’s certificate authority. Seed otherwise uses its self-signed root.
             type: boolean
           externalAddress:
             description: IP address or DNS name of the SPIRE host as seen by newly allocated
@@ -71,9 +67,8 @@ $defs:
     additionalProperties: false
     properties:
       nodes:
-        description: Inventory required when the install manifest selects provisioned. Supply an odd,
-          nonzero number of nodes with unique names and addresses. When the manifest
-          selects nico, omit this inventory and set spec.infra.nico.controlPlane.count.
+        description: Inventory of pre-provisioned nodes for the cluster. Required when the install manifest selects provisioned
+          as the bootstrap infrastructure provider.
         type: array
         items:
           type: object
@@ -96,22 +91,18 @@ $defs:
               type: string
               pattern: ^([0-9a-f]{64})?$
       k8sVersion:
-        description: Kubernetes version to install on the cluster, as major.minor.patch without
-          a leading v. The Colima example uses 1.34.8.
+        description: Kubernetes version to install on the cluster.
         type: string
         pattern: ^[0-9]+\.[0-9]+\.[0-9]+$
       cniName:
-        description: CNI plugin installed on the cluster for pod networking. This bootstrap
-          contract uses ovn-kubernetes when the field is empty or omitted.
+        description: CNI plugin installed on the cluster for pod networking.
         enum: [ovn-kubernetes, '']
       cniVersion:
         description: Optional OVN-Kubernetes version to install. Omitting it selects the default built
           into the node agent.
         type: string
       controlPlaneVIP:
-        description: Stable IPv4 address advertised by kube-vip for the Kubernetes API. Set it for a multi-node
-          control plane or when installing the management plane on NICo. Arrange BGP reachability.
-          A single provisioned node can use its own address.
+        description: Stable IPv4 address advertised by kube-vip for the Kubernetes API.
           The VIP must be outside the pod and service CIDRs.
         type: string
       podCidr:
@@ -124,7 +115,6 @@ $defs:
         type: string
       nodeAgentPort:
         description: TCP port on which bootstrap contacts the node agent over gRPC. The default is 15005.
-          A supplied port must be between 1 and 65535.
         oneOf:
           - type: string
             pattern: ^[0-9]*$
@@ -207,9 +197,7 @@ $defs:
     additionalProperties: false
     properties:
       nico:
-        description: Existing NICo environment and allocation request for the cluster nodes.
-          Required when the install manifest selects nico. Omit when it selects provisioned. Pass NICo
-          credentials separately.
+        description: Existing NICo provider details. Required when the install manifest selects nico.
         type: object
         additionalProperties: false
         required: [orgID, remote, controlPlane, releases]
@@ -219,14 +207,12 @@ $defs:
             type: string
             minLength: 1
           releases:
-            description: File or directory of Kubernetes MachineImage and ClusterRelease manifests applied
-              to the bootstrap cluster. Include the named control-plane release and its MachineImage. Relative
-              paths resolve from this file.
+            description: Relative path to file or directory of Kubernetes MachineImage and ClusterRelease manifests
+              to be used for the cluster node provisioning.
             type: string
             minLength: 1
           remote:
-            description: Connection and placement information for the existing NICo API that the bootstrap
-              provider calls.
+            description: Remote NICo API details required to make provider calls.
             type: object
             additionalProperties: false
             required: [endpoint, siteID, vpcID]

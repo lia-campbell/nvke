@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: Manifest for bootstrapping an NVKE management cluster and optionally installing the
-  NVKE management plane software on it. It describes the infrastructure provider for the management cluster nodes,
-  references the deployment bundles and declares the inputs nvkectl may pass to each bundle at install time.
+description: Install manifest contains the information required to deploy the NVKE Controller Stack on the temporary seed and
+  optionally on the permanent NVK Management Plane host cluster. Describes the infrastructure provider for the management plane
+  host cluster nodes, references the deployment bundles and declares the inputs nvkectl may pass to each bundle at install time.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, bootstrapInfraProvider, seed]
@@ -25,12 +25,12 @@ properties:
         description: Name of this install manifest. Use lowercase letters, digits and internal hyphens.
         $ref: '#/$defs/name'
   bootstrapInfraProvider:
-    description: Infrastructure provider for the nodes used to form the management cluster. Provisioned indicates
+    description: Infrastructure provider for the nodes used to form the management plane host cluster. Provisioned indicates
       existing nodes, while nico indicates allocation via CAPNICo.
     enum: [provisioned, nico]
   seed:
     description: Seed cluster deploy bundle details. The bundle is installed on the temporary cluster and supplies the controllers
-      that provision the management cluster.
+      that provision the management plane host cluster.
     $ref: '#/$defs/bundle'
     properties:
       installTimeSettings:
