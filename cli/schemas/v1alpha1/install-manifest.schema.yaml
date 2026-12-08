@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: An NVKE release is the set of build and deployment artifacts produced by one NVKR run.
-  For one bootstrap infrastructure provider, this manifest identifies the seed cluster bundle,
-  the optional management plane cluster bundle, and the settings nvkectl may supply to each.
+description: NVKE Install Manifest identifies the seed cluster bundle, the optional management plane
+  cluster bundle, and the install-time settings for one bootstrap infrastructure provider. The bundles
+  belong to one NVKE release, the set of build and deployment artifacts produced by one NVKR run.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
@@ -146,21 +146,13 @@ $defs:
           type: {const: string}
           value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
   resolvedSetting:
-    description: Install-time setting whose value nvkectl reads from the ManagementPlane document or derives
-      from bootstrap state. The value retains its source type, including booleans and lists.
+    description: Install-time setting that preserves the source value's type, including booleans and lists.
     type: object
     additionalProperties: false
     required: [from, to]
     properties:
       from:
-        description: >-
-          clusterName is the management plane cluster's metadata.name. bootstrap.clusterName is the temporary
-          seed cluster's name. spire.trustDomain, spire.upstreamCA, spire.externalAddress, cluster.nodeAgentPort,
-          and cluster.oidcProviders read the corresponding management plane settings after defaulting.
-          cluster.tpmEkThumbprints collects the configured node thumbprints in inventory order.
-          spire.tpmAttestorEnabled is true when mutual TLS is enabled and either a node has a thumbprint
-          or NICo allocates the nodes. managementPlane.controlPlaneEndpoint is the Kubernetes API host
-          for the new cluster, usually the control plane VIP or the IP of a single provisioned node.
+        description: Named source nvkectl reads from the ManagementPlane document or derives during bootstrap.
         enum:
           - clusterName
           - bootstrap.clusterName
