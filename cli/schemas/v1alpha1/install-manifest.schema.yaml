@@ -7,7 +7,7 @@ description: Install manifest contains the information required to deploy the NV
   host cluster nodes, references the deployment bundles and declares the inputs nvkectl may pass to each bundle at install time.
 type: object
 additionalProperties: false
-required: [apiVersion, kind, metadata, bootstrapInfraProvider, seed]
+required: [apiVersion, kind, metadata, spec]
 properties:
   apiVersion:
     description: NVKE schema version.
@@ -24,51 +24,57 @@ properties:
       name:
         description: Name of this install manifest. Use lowercase letters, digits and internal hyphens.
         $ref: '#/$defs/name'
-  bootstrapInfraProvider:
-    description: Infrastructure provider for the nodes used to form the management plane host cluster. Provisioned indicates
-      existing nodes, while nico indicates allocation via CAPNICo.
-    enum: [provisioned, nico]
-  seed:
-    description: Seed cluster deploy bundle details. The bundle is installed on the temporary cluster and supplies the controllers
-      that provision the management plane host cluster.
-    $ref: '#/$defs/bundle'
+  spec:
+    description: Infrastructure provider and deploy bundles selected for this release.
+    type: object
+    additionalProperties: false
+    required: [bootstrapInfraProvider, seed]
     properties:
-      installTimeSettings:
-        items:
-          properties:
-            from:
-              not: {const: managementPlane.controlPlaneEndpoint}
-  managementPlane:
-    description: Optional details of the NVKE management plane bundle to be installed on the bootstrapped management cluster.
-      When omitted, the operator installs the management plane software independently after bootstrap.
-    $ref: '#/$defs/bundle'
-    properties:
-      installTimeSettings:
-        items:
-          properties:
-            from:
-              enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
-if:
-  properties:
-    bootstrapInfraProvider: {const: nico}
-then:
-  properties:
-    seed:
+      bootstrapInfraProvider:
+        description: Infrastructure provider for the nodes used to form the management plane host cluster. Provisioned indicates
+          existing nodes, while nico indicates allocation via CAPNICo.
+        enum: [provisioned, nico]
+      seed:
+        description: Seed cluster deploy bundle details. The bundle is installed on the temporary cluster and supplies the controllers
+          that provision the management plane host cluster.
+        $ref: '#/$defs/bundle'
+        properties:
+          installTimeSettings:
+            items:
+              properties:
+                from:
+                  not: {const: managementPlane.controlPlaneEndpoint}
+      managementPlane:
+        description: Optional details of the NVKE management plane bundle to be installed on the bootstrapped management cluster.
+          When omitted, the operator installs the management plane software independently after bootstrap.
+        $ref: '#/$defs/bundle'
+        properties:
+          installTimeSettings:
+            items:
+              properties:
+                from:
+                  enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
+    if:
       properties:
-        installTimeSettings:
-          items:
-            properties:
-              from:
-                not: {const: cluster.tpmEkThumbprints}
-else:
-  properties:
-    seed:
+        bootstrapInfraProvider: {const: nico}
+    then:
       properties:
-        installTimeSettings:
-          items:
-            properties:
-              from:
-                not: {const: spire.externalAddress}
+        seed:
+          properties:
+            installTimeSettings:
+              items:
+                properties:
+                  from:
+                    not: {const: cluster.tpmEkThumbprints}
+    else:
+      properties:
+        seed:
+          properties:
+            installTimeSettings:
+              items:
+                properties:
+                  from:
+                    not: {const: spire.externalAddress}
 $defs:
   name:
     type: string
@@ -179,10 +185,12 @@ $defs:
     $anchor: bootstrap
     $ref: '#'
     properties:
-      seed:
-        $ref: '#/$defs/completedBundle'
-      managementPlane:
-        $ref: '#/$defs/completedBundle'
+      spec:
+        properties:
+          seed:
+            $ref: '#/$defs/completedBundle'
+          managementPlane:
+            $ref: '#/$defs/completedBundle'
   completedBundle:
     properties:
       installTimeSettings:
