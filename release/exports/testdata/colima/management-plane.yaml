@@ -51,5 +51,4 @@ spec:
       systemReservedMemory: "512Mi"
   spire:
     upstreamCA: true
-  install:
-    manifestRef: file:./install-manifest.yaml@sha256:43927f3564e3eba7680b180e06bef0c2baf5b053451c2b894c48827d06a37354
+  installManifestRef: file:./install-manifest.yaml@sha256:43927f3564e3eba7680b180e06bef0c2baf5b053451c2b894c48827d06a37354

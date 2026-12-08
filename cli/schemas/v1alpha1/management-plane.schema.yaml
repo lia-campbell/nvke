@@ -27,7 +27,7 @@ properties:
     description: NVKE Management Plane configuration and bootstrap settings.
     type: object
     additionalProperties: false
-    required: [cluster, install]
+    required: [cluster, installManifestRef]
     properties:
       cluster:
         description: Kubernetes configuration for the cluster that hosts the NVKE management plane.
@@ -55,19 +55,13 @@ properties:
             description: IP address or DNS name of the SPIRE host as seen by newly allocated
               NICo nodes. Required for NICo. Pre-provisioned nodes receive this address during provisioning.
             type: string
-      install:
-        description: Selects the completed NVKEInstallManifest to use for bootstrap.
-        type: object
-        additionalProperties: false
-        required: [manifestRef]
-        properties:
-          manifestRef:
-            description: Immutable reference to the NVKEInstallManifest verified under the operator’s
-              trust policy. For file:./path@sha256:<hex>, the path is relative to this file and the
-              digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
-              manifest digest of the YAML artifact.
-            type: string
-            pattern: ^(oci://[^/@\s]+/[^@:\s]+|file:\./((?!\.{1,2}/)[a-zA-Z0-9._-]+/)*(?!\.{1,2}@)[a-zA-Z0-9._-]+)@sha256:[0-9a-f]{64}$
+      installManifestRef:
+        description: Immutable reference to the completed NVKEInstallManifest verified under the operator’s
+          trust policy. For file:./path@sha256:<hex>, the path is relative to this file and the
+          digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
+          manifest digest of the YAML artifact.
+        type: string
+        pattern: ^(oci://[^/@\s]+/[^@:\s]+|file:\./((?!\.{1,2}/)[a-zA-Z0-9._-]+/)*(?!\.{1,2}@)[a-zA-Z0-9._-]+)@sha256:[0-9a-f]{64}$
 $defs:
   dnsLabel:
     type: string
