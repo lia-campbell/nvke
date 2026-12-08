@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 apiVersion: nvke.nvidia.com/v1alpha1
 kind: NVKEManagementPlane
 metadata:
@@ -51,4 +54,4 @@ spec:
       systemReservedMemory: "512Mi"
   spire:
     upstreamCA: true
-  installManifestRef: file:./install-manifest.yaml@sha256:9a0975714d96f728ccbaf637c94c47134cfc5b1d3a81b22d161ea21f4ba4b9e3
+  installManifestRef: file:./install-manifest.yaml@sha256:63928519599895bfe540b164cfff3f87baf973c2d5f15eddc14d91e894dddd7a
