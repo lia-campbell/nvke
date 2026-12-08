@@ -12,7 +12,7 @@ properties:
     description: NVKE schema version.
     const: nvke.nvidia.com/v1alpha1
   kind:
-    description: Manifest kind.
+    description: Type of NVKE object described by this document.
     const: NVKEManagementPlane
   metadata:
     description: Management Plane metadata.
