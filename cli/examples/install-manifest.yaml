@@ -62,7 +62,7 @@ spec:
         to:
           component: nvke-controller
           path: spiffe.trustDomain
-      - from: constant
+      - from: literal
         type: quantity
         value: 250m
         to:

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Install Manifest v1alpha1
-description: The release producer selects one bootstrap infrastructure provider per install manifest.
-  The manifest identifies the seed cluster bundle, the optional management plane cluster bundle,
-  and the settings nvkectl may supply to each.
+description: An NVKE release is the set of build and deployment artifacts produced by one NVKR run.
+  For one bootstrap infrastructure provider, this manifest identifies the seed cluster bundle,
+  the optional management plane cluster bundle, and the settings nvkectl may supply to each.
 type: object
 additionalProperties: false
 required: [apiVersion, kind, metadata, spec]
@@ -25,7 +25,7 @@ properties:
         description: Name of this install manifest. Use lowercase letters, digits and internal hyphens.
         $ref: '#/$defs/dnsLabel'
   spec:
-    description: Infrastructure provider and bundles selected for this release.
+    description: Infrastructure provider and bundles nvkectl uses during bootstrap.
     type: object
     additionalProperties: false
     required: [bootstrapInfraProvider, seed]
@@ -103,7 +103,7 @@ $defs:
         description: SHA-256 digest of the OCI manifest for a published bundle or of the exact archive bytes for a local bundle.
         $ref: '#/$defs/digest'
       installTimeSettings:
-        description: Install-time settings nvkectl may apply. Each setting binds a source to a chart value.
+        description: Install-time settings nvkectl may apply. Each setting supplies a value to a chart.
           nvkectl must reject two settings in the same bundle with the same to.component and to.path,
           even when their sources or values differ.
         type: array
@@ -111,22 +111,22 @@ $defs:
         uniqueItems: true
         items:
           oneOf:
-            - $ref: '#/$defs/literalBinding'
-            - $ref: '#/$defs/specBinding'
-  literalBinding:
-    description: Literal stored directly in this install manifest. The producer can set its value or leave
-      it open for the operator to fill in before bootstrap.
+            - $ref: '#/$defs/literalSetting'
+            - $ref: '#/$defs/resolvedSetting'
+  literalSetting:
+    description: Install-time setting whose value is written directly in this manifest. The producer can
+      supply the value or leave it for the operator to fill in before bootstrap.
     type: object
     additionalProperties: false
     required: [from, type, to]
     properties:
       from:
-        description: Takes the value directly from this binding.
-        const: constant
+        description: Reads this setting's value field.
+        const: literal
       type:
-        description: Value type nvkectl checks before installation. A quantity is a positive Kubernetes
-          quantity such as 250m. A fraction is a number from 0 to 1. A string accepts up to 128 letters,
-          digits, dots, underscores or hyphens.
+        description: For a quantity, nvkectl parses the string as a Kubernetes resource quantity and requires
+          a value greater than zero, such as 250m or 512Mi. A fraction is a number from 0 to 1.
+          A string accepts up to 128 letters, digits, dots, underscores or hyphens.
         enum: [quantity, boolean, fraction, string]
       value:
         description: Literal passed to the Helm release. Bootstrap requires a non-null value.
@@ -145,9 +145,9 @@ $defs:
       - properties:
           type: {const: string}
           value: {type: [string, 'null'], pattern: '^[a-zA-Z0-9._-]{0,128}$'}
-  specBinding:
-    description: Value nvkectl resolves from the ManagementPlane document or from bootstrap state. It retains the
-      source type, including booleans and lists.
+  resolvedSetting:
+    description: Install-time setting whose value nvkectl reads from the ManagementPlane document or derives
+      from bootstrap state. The value retains its source type, including booleans and lists.
     type: object
     additionalProperties: false
     required: [from, to]
@@ -175,10 +175,10 @@ $defs:
       to:
         $ref: '#/$defs/settingDestination'
   seedSources:
-    enum: [constant, clusterName, bootstrap.clusterName, spire.trustDomain, spire.upstreamCA, spire.externalAddress,
+    enum: [literal, clusterName, bootstrap.clusterName, spire.trustDomain, spire.upstreamCA, spire.externalAddress,
       cluster.nodeAgentPort, cluster.oidcProviders, cluster.tpmEkThumbprints, spire.tpmAttestorEnabled]
   managementPlaneSources:
-    enum: [constant, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
+    enum: [literal, clusterName, spire.trustDomain, spire.upstreamCA, managementPlane.controlPlaneEndpoint]
   settingDestination:
     description: Chart value that the release producer has qualified for install-time configuration.
     type: object
@@ -212,7 +212,7 @@ $defs:
         items:
           if:
             properties:
-              from: {const: constant}
+              from: {const: literal}
           then:
             required: [value]
             properties:

@@ -3,8 +3,8 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Management Plane v1alpha1
 description: The operator describes the Kubernetes cluster that will host the NVKE management plane
-  and pins the install manifest for the release. Bootstrap checks the node inventory and NICo settings
-  against the infrastructure provider selected in that manifest.
+  and pins the InstallManifest that identifies the bundles to install. Bootstrap checks the node inventory
+  and NICo settings against the infrastructure provider selected in that manifest.
 $comment: Validators must enable format assertions to check IPv4 and IPv6 addresses.
 type: object
 additionalProperties: false
@@ -36,7 +36,7 @@ properties:
         description: Kubernetes settings for the management plane cluster.
         $ref: '#/$defs/cluster'
       infra:
-        description: Infrastructure provisioning details for the host cluster nodes.
+        description: Infrastructure settings for provisioning nodes in the management plane cluster.
         $ref: '#/$defs/infra'
       spire:
         description: Workload identity configuration.
@@ -102,14 +102,14 @@ $defs:
               description: SHA-256 of the node's TPM endorsement public key. SPIRE admits provisioned nodes
                 with listed thumbprints when using TPM attestation.
               type: string
-              pattern: ^([0-9a-f]{64})?$
+              pattern: '^[0-9a-f]{64}$'
       k8sVersion:
         description: Kubernetes version to install on the cluster.
         type: string
         pattern: ^[0-9]+\.[0-9]+\.[0-9]+$
       cniName:
         description: CNI plugin installed on the cluster for pod networking.
-        enum: [ovn-kubernetes, '']
+        const: ovn-kubernetes
         default: ovn-kubernetes
       cniVersion:
         description: OVN-Kubernetes version to install. Omitting it selects the default built
@@ -179,7 +179,7 @@ $defs:
         type: string
         pattern: ^https://
       audiences:
-        description: Nonempty list of audience values accepted from the token's aud claim.
+        description: Audience values the API server accepts in the token's aud claim.
         type: array
         minItems: 1
         items:
@@ -194,10 +194,10 @@ $defs:
           Bootstrap rejects reserved identity prefixes.
         type: string
       groupsClaim:
-        description: Optional token claim from which the API server reads the user's groups.
+        description: Token claim from which the API server reads the user's groups.
         type: string
       groupsPrefix:
-        description: Optional prefix applied to each group name obtained from groupsClaim. Reserved identity
+        description: Prefix applied to each group name obtained from groupsClaim. Reserved identity
           prefixes are rejected.
         type: string
         default: ''
@@ -214,7 +214,7 @@ $defs:
         type: string
         minLength: 1
       discoveryURL:
-        description: Optional full HTTPS URL of the OpenID discovery document when it is served separately.
+        description: Full HTTPS URL of the OpenID discovery document when it is served separately.
           By default the API server uses the issuer's standard discovery path.
         type: string
   infra:
