@@ -30,13 +30,13 @@ properties:
     description: Infrastructure provider and bundles nvkectl uses during bootstrap.
     type: object
     additionalProperties: false
-    required: [bootstrapInfraProvider, seed]
+    required: [bootstrapInfraProvider, seedBundle]
     properties:
       bootstrapInfraProvider:
         description: How the management plane cluster gets its nodes. Use `provisioned` for machines you already have,
           or `nico` for machines NICo allocates.
         enum: [provisioned, nico]
-      seed:
+      seedBundle:
         description: Bundle installed on the temporary seed cluster. Its controllers provision the management plane cluster.
         $ref: '#/$defs/bundle'
         properties:
@@ -45,7 +45,7 @@ properties:
               properties:
                 from:
                   $ref: '#/$defs/seedSources'
-      managementPlane:
+      managementPlaneBundle:
         description: Bundle installed on the newly provisioned management plane cluster.
           Omit it to let the operator install the management plane software independently.
         $ref: '#/$defs/bundle'
@@ -60,7 +60,7 @@ properties:
         bootstrapInfraProvider: {const: nico}
     then:
       properties:
-        seed:
+        seedBundle:
           properties:
             installTimeSettings:
               items:
@@ -69,7 +69,7 @@ properties:
                     not: {const: builtin.managementPlane.tpmEkThumbprints}
     else:
       properties:
-        seed:
+        seedBundle:
           properties:
             installTimeSettings:
               items:
@@ -206,9 +206,9 @@ $defs:
     properties:
       spec:
         properties:
-          seed:
+          seedBundle:
             $ref: '#/$defs/completedBundle'
-          managementPlane:
+          managementPlaneBundle:
             $ref: '#/$defs/completedBundle'
   completedBundle:
     description: Bundle with a value supplied for every literal setting. A string setting may use an empty string.

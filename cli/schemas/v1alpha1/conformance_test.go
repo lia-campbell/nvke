@@ -65,15 +65,15 @@ func TestInstallContracts(t *testing.T) {
 		for _, tc := range []struct {
 			name, role, provider, allowed, rejected string
 		}{
-			{"management plane name", "managementPlane", "provisioned", "builtin.managementPlane.name", "clusterName"},
-			{"seed name", "seed", "provisioned", "builtin.seed.name", "bootstrap.clusterName"},
-			{"control plane endpoint", "managementPlane", "provisioned", "builtin.managementPlane.controlPlaneEndpoint", "managementPlane.controlPlaneEndpoint"},
-			{"node thumbprints", "seed", "provisioned", "builtin.managementPlane.tpmEkThumbprints", "cluster.tpmEkThumbprints"},
-			{"seed TPM attestor", "seed", "provisioned", "builtin.seed.tpmAttestorEnabled", "spire.tpmAttestorEnabled"},
-			{"seed excludes the management endpoint", "seed", "provisioned", "builtin.managementPlane.name", "builtin.managementPlane.controlPlaneEndpoint"},
-			{"management plane excludes OIDC providers", "managementPlane", "provisioned", "spire.trustDomain", "cluster.oidcProviders"},
-			{"NICo seed excludes provisioned node thumbprints", "seed", "nico", "builtin.seed.tpmAttestorEnabled", "builtin.managementPlane.tpmEkThumbprints"},
-			{"provisioned seed excludes NICo SPIRE address", "seed", "provisioned", "spire.trustDomain", "spire.externalAddress"},
+			{"management plane name", "managementPlaneBundle", "provisioned", "builtin.managementPlane.name", "clusterName"},
+			{"seed name", "seedBundle", "provisioned", "builtin.seed.name", "bootstrap.clusterName"},
+			{"control plane endpoint", "managementPlaneBundle", "provisioned", "builtin.managementPlane.controlPlaneEndpoint", "managementPlane.controlPlaneEndpoint"},
+			{"node thumbprints", "seedBundle", "provisioned", "builtin.managementPlane.tpmEkThumbprints", "cluster.tpmEkThumbprints"},
+			{"seed TPM attestor", "seedBundle", "provisioned", "builtin.seed.tpmAttestorEnabled", "spire.tpmAttestorEnabled"},
+			{"seed excludes the management endpoint", "seedBundle", "provisioned", "builtin.managementPlane.name", "builtin.managementPlane.controlPlaneEndpoint"},
+			{"management plane excludes OIDC providers", "managementPlaneBundle", "provisioned", "spire.trustDomain", "cluster.oidcProviders"},
+			{"NICo seed excludes provisioned node thumbprints", "seedBundle", "nico", "builtin.seed.tpmAttestorEnabled", "builtin.managementPlane.tpmEkThumbprints"},
+			{"provisioned seed excludes NICo SPIRE address", "seedBundle", "provisioned", "spire.trustDomain", "spire.externalAddress"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				manifest := readYAML(t, manifestFile)
@@ -95,7 +95,7 @@ func TestInstallContracts(t *testing.T) {
 		manifest := readYAML(t, manifestFile)
 		require.NoError(t, publish.Validate(manifest))
 		require.NoError(t, bootstrap.Validate(manifest))
-		require.Contains(t, objectField(t, manifest, "spec"), "managementPlane")
+		require.Contains(t, objectField(t, manifest, "spec"), "managementPlaneBundle")
 
 		plane := readYAML(t, planeFile)
 		require.NoError(t, managementPlane.Validate(plane))
@@ -112,11 +112,11 @@ func TestInstallContracts(t *testing.T) {
 		}
 		checkExampleFields(t, manifestFile, []fieldCase{
 			{"old kind", "kind", "NVKEInstallManifest", false},
-			{"tagged bundle", "spec.seed.location", "oci://registry.example/nvke/seed:latest", false},
-			{"tag inside repository path", "spec.seed.location", "oci://registry.example/nvke:tag/seed", false},
-			{"nested local archive", "spec.seed.location", "file:./bundles/seed.tar.gz", true},
-			{"local archive traverses parent", "spec.seed.location", "file:./bundles/../seed.tar.gz", false},
-			{"old literal source", "spec.managementPlane.installTimeSettings", []any{oldLiteral}, false},
+			{"tagged bundle", "spec.seedBundle.location", "oci://registry.example/nvke/seed:latest", false},
+			{"tag inside repository path", "spec.seedBundle.location", "oci://registry.example/nvke:tag/seed", false},
+			{"nested local archive", "spec.seedBundle.location", "file:./bundles/seed.tar.gz", true},
+			{"local archive traverses parent", "spec.seedBundle.location", "file:./bundles/../seed.tar.gz", false},
+			{"old literal source", "spec.managementPlaneBundle.installTimeSettings", []any{oldLiteral}, false},
 		}, publish, bootstrap)
 	})
 
@@ -154,14 +154,14 @@ func TestInstallContracts(t *testing.T) {
 	})
 
 	for _, tc := range []struct{ name, role string }{
-		{"seed-only manifest", "seed"},
-		{"full manifest", "managementPlane"},
+		{"seed-only manifest", "seedBundle"},
+		{"full manifest", "managementPlaneBundle"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			manifest := readYAML(t, manifestFile)
 			spec := objectField(t, manifest, "spec")
-			if tc.role == "seed" {
-				delete(spec, "managementPlane")
+			if tc.role == "seedBundle" {
+				delete(spec, "managementPlaneBundle")
 			}
 			setting := map[string]any{
 				"from": "literal",
