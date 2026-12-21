@@ -202,16 +202,16 @@ $defs:
         pattern: '^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*(\[name=[A-Za-z_][A-Za-z0-9_]*\]\.value)?$'
   bootstrap:
     $anchor: bootstrap
-    description: Completed install manifest accepted by bootstrap. Every literal setting must have a non-null value.
+    description: Fully populated install manifest accepted by bootstrap. Every literal setting must have a non-null value.
     $ref: '#'
     properties:
       spec:
         properties:
           seedBundle:
-            $ref: '#/$defs/completedBundle'
+            $ref: '#/$defs/populatedBundle'
           managementPlaneBundle:
-            $ref: '#/$defs/completedBundle'
-  completedBundle:
+            $ref: '#/$defs/populatedBundle'
+  populatedBundle:
     description: Bundle with a value supplied for every literal setting. A string setting may use an empty string.
     properties:
       installTimeSettings:

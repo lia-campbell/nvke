@@ -59,7 +59,8 @@ properties:
               Only NICo supports this setting. It is required when bootstrap uses NICo with mutual TLS.
             type: string
       installManifestRef:
-        description: Immutable reference to the completed install manifest. For
+        description: Fill in any literal values in the install manifest, then pin that exact version here.
+          The reference to the fully populated install manifest is immutable. For
           file:./path@sha256:<hex>, the path is relative to this file's directory and the
           digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
           manifest digest of the YAML artifact.
