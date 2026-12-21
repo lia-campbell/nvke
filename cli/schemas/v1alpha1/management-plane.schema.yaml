@@ -3,7 +3,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 title: NVKE Management Plane v1alpha1
 description: The operator describes the Kubernetes cluster that will host the NVKE management plane
-  and pins the InstallManifest that identifies the bundles to install. Bootstrap checks the node inventory
+  and pins the install manifest that identifies the bundles to install. Bootstrap checks the node inventory
   and NICo settings against the infrastructure provider selected in that manifest.
 $comment: Validators must enable format assertions to check IPv4 and IPv6 addresses.
 type: object
@@ -59,7 +59,7 @@ properties:
               Only NICo supports this setting. It is required when bootstrap uses NICo with mutual TLS.
             type: string
       installManifestRef:
-        description: Immutable reference to the completed InstallManifest. For
+        description: Immutable reference to the completed install manifest. For
           file:./path@sha256:<hex>, the path is relative to this file's directory and the
           digest covers the YAML bytes. For oci://registry/repository@sha256:<hex>, use the OCI
           manifest digest of the YAML artifact.
@@ -80,7 +80,7 @@ $defs:
     required: [k8sVersion, podCidr, serviceCidr]
     properties:
       nodes:
-        description: Supply an odd number of nodes when the InstallManifest selects the provisioned provider.
+        description: Supply an odd number of nodes when the install manifest selects the provisioned provider.
           Each node must have a distinct name and IP address. NICo allocates its own nodes.
         type: array
         items:
@@ -221,7 +221,7 @@ $defs:
     properties:
       nico:
         description: NICo configuration for allocating the management plane cluster's nodes. Required when
-          the InstallManifest selects nico. Tenant clusters supply their own provider configuration.
+          the install manifest selects nico. Tenant clusters supply their own provider configuration.
         type: object
         additionalProperties: false
         required: [orgID, remote, controlPlane, releases]

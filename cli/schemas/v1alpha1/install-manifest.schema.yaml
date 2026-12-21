@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
-title: NVKE Install Manifest v1alpha1
-description: NVKE Install Manifest tells nvkectl what to install during bootstrap. The release producer
+title: NVKE install manifest v1alpha1
+description: NVKE install manifest tells nvkectl what to install during bootstrap. The release producer
   lists the bundle for the temporary seed cluster. A second, optional bundle from the same release
   contains the software for the new management plane cluster. The manifest specifies whether bootstrap
   uses existing nodes or asks NICo to allocate them. Each install-time setting tells nvkectl where to
@@ -18,13 +18,13 @@ properties:
     description: Type of NVKE object described by this document.
     const: InstallManifest
   metadata:
-    description: InstallManifest metadata.
+    description: Install manifest metadata.
     type: object
     additionalProperties: false
     required: [name]
     properties:
       name:
-        description: Name of this InstallManifest. Use lowercase letters, digits and internal hyphens.
+        description: Name of this install manifest. Use lowercase letters, digits and internal hyphens.
         $ref: '#/$defs/dnsLabel'
   spec:
     description: Infrastructure provider and bundles nvkectl uses during bootstrap.
@@ -94,7 +94,7 @@ $defs:
         const: helmfile
       location:
         description: OCI registry and repository without a tag or digest. For local development, use
-          file:./ followed by the path to a .tar.gz archive relative to the InstallManifest file's directory.
+          file:./ followed by the path to a .tar.gz archive relative to the install manifest file's directory.
         type: string
         anyOf:
           - pattern: '^oci://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\[[0-9A-Fa-f:]+\])(:[0-9]+)?(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)+$'
@@ -116,7 +116,7 @@ $defs:
             - $ref: '#/$defs/literalSetting'
             - $ref: '#/$defs/resolvedSetting'
   literalSetting:
-    description: Install-time setting whose value is written directly in the InstallManifest. The release producer can
+    description: Install-time setting whose value is written directly in the install manifest. The release producer can
       supply the value or leave it for the operator to fill in before bootstrap.
     type: object
     additionalProperties: false
@@ -201,7 +201,7 @@ $defs:
         pattern: '^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*(\[name=[A-Za-z_][A-Za-z0-9_]*\]\.value)?$'
   bootstrap:
     $anchor: bootstrap
-    description: Completed InstallManifest accepted by bootstrap. Every literal setting must have a non-null value.
+    description: Completed install manifest accepted by bootstrap. Every literal setting must have a non-null value.
     $ref: '#'
     properties:
       spec:
