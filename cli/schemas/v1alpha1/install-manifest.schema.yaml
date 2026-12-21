@@ -118,7 +118,7 @@ $defs:
             - $ref: '#/$defs/resolvedSetting'
   literalSetting:
     description: Install-time setting whose value is written directly in the install manifest. The release producer can
-      supply the value or leave it for the operator to fill in before bootstrap.
+      supply the value or leave it to be filled in before bootstrap.
     type: object
     additionalProperties: false
     required: [from, type, to]
