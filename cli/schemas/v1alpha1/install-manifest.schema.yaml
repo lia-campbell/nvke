@@ -47,7 +47,7 @@ properties:
                   $ref: '#/$defs/seedSources'
       managementPlaneBundle:
         description: Bundle installed on the newly provisioned management plane cluster.
-          Omit it to let the operator install the management plane software independently.
+          Omit it if the management plane software will be installed through a separate process.
         $ref: '#/$defs/bundle'
         properties:
           installTimeSettings:
