@@ -34,7 +34,7 @@ properties:
     properties:
       bootstrapInfraProvider:
         description: Selects how bootstrap obtains management plane nodes. With provisioned, the operator lists
-          existing nodes in the ManagementPlane document. With nico, the operator supplies NICo configuration for CAPNICo to allocate them.
+          existing nodes in the management plane document. With nico, the operator supplies NICo configuration for CAPNICo to allocate them.
         enum: [provisioned, nico]
       seed:
         description: Bundle installed on the temporary seed cluster. Its controllers provision the management plane cluster.
@@ -156,9 +156,9 @@ $defs:
     properties:
       from:
         description: >-
-          A name without the builtin prefix is a field path under spec in the ManagementPlane document.
+          A name without the builtin prefix is a field path under spec in the management plane document.
           nvkectl reads that field after defaulting. It computes the builtin values during bootstrap.
-          builtin.managementPlane.name is metadata.name of the ManagementPlane document.
+          builtin.managementPlane.name is metadata.name of the management plane document.
           builtin.managementPlane.controlPlaneEndpoint is the Kubernetes API host of the management plane cluster.
           builtin.managementPlane.tpmEkThumbprints lists the configured node thumbprints in inventory order.
           builtin.seed.name is the name of the seed cluster.

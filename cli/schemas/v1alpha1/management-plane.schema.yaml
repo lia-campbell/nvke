@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 $schema: https://json-schema.org/draft/2020-12/schema
-title: NVKE Management Plane v1alpha1
+title: NVKE management plane v1alpha1
 description: The operator describes the Kubernetes cluster that will host the NVKE management plane
   and pins the install manifest that identifies the bundles to install. Bootstrap checks the node inventory
   and NICo settings against the infrastructure provider selected in that manifest.
