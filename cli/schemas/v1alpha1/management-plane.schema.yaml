@@ -114,8 +114,8 @@ $defs:
         const: ovn-kubernetes
         default: ovn-kubernetes
       cniVersion:
-        description: OVN-Kubernetes version to install. Omitting it selects the default built
-          into the node agent.
+        description: OVN-Kubernetes version to install. Omitting it selects the default version
+          built into the node agent.
         type: string
       controlPlaneVIP:
         description: Routable IPv4 address advertised by kube-vip for the Kubernetes API. Multi-node control
