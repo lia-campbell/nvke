@@ -33,8 +33,8 @@ properties:
     required: [bootstrapInfraProvider, seed]
     properties:
       bootstrapInfraProvider:
-        description: Selects how bootstrap obtains management plane nodes. With provisioned, the operator lists
-          existing nodes in the management plane document. With nico, the operator supplies NICo configuration for CAPNICo to allocate them.
+        description: How the management plane cluster gets its nodes. Use `provisioned` for machines you already have,
+          or `nico` for machines NICo allocates.
         enum: [provisioned, nico]
       seed:
         description: Bundle installed on the temporary seed cluster. Its controllers provision the management plane cluster.
