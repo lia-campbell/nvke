@@ -85,6 +85,7 @@ $defs:
     type: string
     pattern: ^sha256:[0-9a-f]{64}$
   bundle:
+    description: Set of deployment artifacts assembled to be installed together on one cluster.
     type: object
     additionalProperties: false
     required: [deploymentTool, location, digest]
