@@ -158,7 +158,8 @@ $defs:
       from:
         description: >-
           A name without the builtin prefix is a field path under spec in the management plane document.
-          nvkectl reads that field after defaulting. It computes the builtin values during bootstrap.
+          nvkectl uses the value set in that field, or the field's default when the field is omitted.
+          A name with the builtin prefix is a value that nvkectl provides during bootstrap.
           builtin.managementPlane.name is metadata.name of the management plane document.
           builtin.managementPlane.controlPlaneEndpoint is the Kubernetes API host of the management plane cluster.
           builtin.managementPlane.tpmEkThumbprints lists the configured node thumbprints in inventory order.
