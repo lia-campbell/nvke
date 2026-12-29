@@ -281,11 +281,14 @@ const (
 	allowUnsignedLocalBundleEnv = "NVKECTL_ALLOW_UNSIGNED_LOCAL_BUNDLE" // "1" accepts a local archive, which has no signature.
 )
 
-// capnicoComponent is the seed bundle component that installs CAPNICo, the NICo infrastructure provider.
-const capnicoComponent = "capnico"
-
 // installManifestEnableEnv gates the management plane document, which is a work in progress.
 const installManifestEnableEnv = "NVKECTL_ENABLE_INSTALL_MANIFEST"
+
+// infraProviderComponents names the seed bundle component that installs each infrastructure provider.
+var infraProviderComponents = map[sitespec.Provider]string{
+	sitespec.ProviderProvisioned: "provisioned",
+	sitespec.ProviderNico:        "capnico",
+}
 
 // selectedBundles returns the bundles that the bundle variables name for a site spec file. A non-empty selection holds the seed bundle.
 // The variables are subject to change.
@@ -332,37 +335,78 @@ func managementPlaneDocument(path string) ([]byte, bool) {
 }
 
 // loadManagementPlane reads the management plane document in raw, which the file at path holds, and the install manifest it pins.
-// It returns the site spec that the document describes and the bundles that the manifest selects.
+// It returns the site spec that the document describes, the bundles that the manifest selects
+// and the values that the install-time settings of the manifest send to each bundle.
 func loadManagementPlane(
 	ctx context.Context,
 	path string,
 	raw []byte,
 	opts *bootstrapSiteOptions,
 	openRepository func(string) (oras.ReadOnlyTarget, error),
-) (*sitespec.SiteSpec, map[installmanifest.BundleType]installmanifest.BundleDescriptor, error) {
+) (*sitespec.SiteSpec, map[installmanifest.BundleType]installmanifest.BundleDescriptor, map[installmanifest.BundleType]installmanifest.ComponentValues, error) {
 	if os.Getenv(installManifestEnableEnv) != "1" {
-		return nil, nil, fmt.Errorf("%s is a management plane document, which is a work in progress and not available yet; set %s=1 to enable it",
+		return nil, nil, nil, fmt.Errorf("%s is a management plane document, which is a work in progress and not available yet; set %s=1 to enable it",
 			path, installManifestEnableEnv)
 	}
 	for _, variable := range []string{seedBundleEnv, managementPlaneBundleEnv} {
 		if os.Getenv(variable) != "" {
-			return nil, nil, fmt.Errorf("%s must not be set with a management plane document: its install manifest selects the bundles", variable)
+			return nil, nil, nil, fmt.Errorf("%s must not be set with a management plane document: its install manifest selects the bundles", variable)
 		}
 	}
 	plane, err := v1alpha1.DecodeManagementPlane(raw)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	manifest, selected, err := installmanifest.ReadPinnedManifest(ctx, plane.Spec.InstallManifestRef, filepath.Dir(path), openRepository)
 	if err != nil {
-		return nil, nil, fmt.Errorf("management plane file %s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("management plane file %s: %w", path, err)
 	}
 	inv, err := sitespec.FromManagementPlane(plane, sitespec.Provider(manifest.Spec.BootstrapInfraProvider), path,
 		sitespec.WithAllowControlPlaneWithoutVIP(opts.allowControlPlaneWithoutVIP))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return inv, selected, nil
+	sources := settingSources(inv, bootstrapengine.DefaultConfig().ClusterName, opts.disableMTLS)
+	values := map[installmanifest.BundleType]installmanifest.ComponentValues{}
+	for _, bundle := range []struct {
+		bundleType installmanifest.BundleType
+		bundle     *v1alpha1.Bundle
+	}{
+		{installmanifest.SeedBundle, &manifest.Spec.SeedBundle},
+		{installmanifest.ManagementPlaneBundle, manifest.Spec.ManagementPlaneBundle},
+	} {
+		if bundle.bundle == nil {
+			continue
+		}
+		values[bundle.bundleType], err = installmanifest.ResolveSettings(bundle.bundle.InstallTimeSettings, sources)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("install manifest %s: %s bundle: %w", plane.Spec.InstallManifestRef, bundle.bundleType, err)
+		}
+	}
+	return inv, selected, values, nil
+}
+
+// settingSources returns the value of each source that an install-time setting can name.
+// seedName is the name of the seed cluster. A site without a known API address has no control plane endpoint.
+func settingSources(inv *sitespec.SiteSpec, seedName string, disableMTLS bool) map[string]any {
+	trustDomain, _ := inv.TrustDomain()
+	thumbprints := inv.Cluster.TPMEKThumbprints()
+	seed := controllerdeploy.Config{DisableMTLS: disableMTLS, TPMEKFingerprints: thumbprints, NicoInfrastructure: inv.IsNico()}
+	sources := map[string]any{
+		"spire.trustDomain":                        trustDomain,
+		"spire.upstreamCA":                         inv.Spire.UpstreamCA,
+		"spire.externalAddress":                    inv.Spire.ExternalAddress,
+		"cluster.nodeAgentPort":                    inv.Cluster.NodeAgentPort,
+		"cluster.oidcProviders":                    inv.Cluster.OIDCProviders,
+		"builtin.managementPlane.name":             inv.ClusterName,
+		"builtin.managementPlane.tpmEkThumbprints": thumbprints,
+		"builtin.seed.name":                        seedName,
+		"builtin.seed.tpmAttestorEnabled":          seed.TPMAttestorEnabled(),
+	}
+	if endpoint, err := inv.ControllerEndpoint(); err == nil {
+		sources["builtin.managementPlane.controlPlaneEndpoint"] = endpoint
+	}
+	return sources
 }
 
 // cleanupTimeout bounds each post-failure cleanup step. The steps run on a
@@ -407,9 +451,10 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 	// Step 1: load and validate the sitespec. Fail fast on any problem.
 	// The file is a site spec, or a management plane document that pins an install manifest.
 	var (
-		inv      *sitespec.SiteSpec
-		selected map[installmanifest.BundleType]installmanifest.BundleDescriptor
-		fileKind = "site spec"
+		inv           *sitespec.SiteSpec
+		selected      map[installmanifest.BundleType]installmanifest.BundleDescriptor
+		settingValues map[installmanifest.BundleType]installmanifest.ComponentValues
+		fileKind      = "site spec"
 	)
 	raw, isManagementPlane := managementPlaneDocument(opts.siteSpec)
 	if isManagementPlane {
@@ -418,7 +463,7 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		if absErr != nil {
 			return absErr
 		}
-		inv, selected, err = loadManagementPlane(ctx, path, raw, opts, openRepository)
+		inv, selected, settingValues, err = loadManagementPlane(ctx, path, raw, opts, openRepository)
 	} else {
 		inv, err = sitespec.Load(opts.siteSpec, sitespec.WithAllowControlPlaneWithoutVIP(opts.allowControlPlaneWithoutVIP))
 	}
@@ -488,7 +533,7 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		return err
 	}
 	if _, ok := selected[installmanifest.SeedBundle]; ok {
-		if err := requireBundleTools(opts.lookPath); err != nil {
+		if err := requireBundleTools(opts.lookPath, selected); err != nil {
 			return err
 		}
 	}
@@ -534,8 +579,16 @@ func runBootstrapSite(ctx context.Context, out io.Writer, opts *bootstrapSiteOpt
 		if err != nil {
 			return err
 		}
-		if inv.IsNico() && !slices.Contains(bundles[installmanifest.SeedBundle].Components, capnicoComponent) {
-			return fmt.Errorf("the seed bundle has no %q component, which infra.provider %s requires", capnicoComponent, sitespec.ProviderNico)
+		if component := infraProviderComponents[inv.Infra.Provider]; !slices.Contains(bundles[installmanifest.SeedBundle].Components, component) {
+			return fmt.Errorf("the seed bundle has no %q component, which the %s infrastructure provider requires", component, inv.Infra.Provider)
+		}
+		// The settings change the unpacked files, so a setting that a bundle cannot take fails before Kind runs.
+		for _, bundleType := range []installmanifest.BundleType{installmanifest.SeedBundle, installmanifest.ManagementPlaneBundle} {
+			if values, ok := settingValues[bundleType]; ok {
+				if err := bundles[bundleType].SetValues(values); err != nil {
+					return fmt.Errorf("apply the install-time settings of the %s bundle: %w", bundleType, err)
+				}
+			}
 		}
 	}
 
@@ -1369,7 +1422,10 @@ func deployAndWaitForCWE(
 	cwe := controllerdeploy.New(cweRunner, logger)
 	if seedBundle, ok := bundles[installmanifest.SeedBundle]; ok {
 		logger.Info("deploying the seed bundle onto bootstrap kind cluster", "bootstrap_kind_cluster", cluster.Name)
-		seedNVKEDeployer := nvkedeploy.BundleDeployer{Bundle: seedBundle, Kubeconfig: cluster.KubeconfigPath, Diagnostics: os.Stderr}
+		seedNVKEDeployer := nvkedeploy.BundleDeployer{
+			Bundle: seedBundle, Kubeconfig: cluster.KubeconfigPath, Diagnostics: os.Stderr,
+			UpstreamCACertFile: cweCfg.SPIFFEUpstreamCACertPath, UpstreamCAKeyFile: cweCfg.SPIFFEUpstreamCAKeyPath,
+		}
 		if err := seedNVKEDeployer.Deploy(ctx); err != nil {
 			return fmt.Errorf("deploying the seed bundle: %w", err)
 		}
@@ -1538,14 +1594,19 @@ func fetchAndUnpackBundles(
 }
 
 // requireBundleTools reports a missing cosign or helmfile before the bundles are fetched.
-func requireBundleTools(lookPath func(string) (string, error)) error {
+// It requires cosign only for a registry bundle, which carries a signature.
+func requireBundleTools(lookPath func(string) (string, error), selected map[installmanifest.BundleType]installmanifest.BundleDescriptor) error {
 	if lookPath == nil {
 		lookPath = exec.LookPath
 	}
-	for _, tool := range []struct{ name, use string }{
-		{"cosign", "verify the bundle signatures"},
-		{"helmfile", "deploy the seed bundle"},
-	} {
+	tools := []struct{ name, use string }{{"helmfile", "deploy the seed bundle"}}
+	for _, descriptor := range selected {
+		if descriptor.LocalArchive == "" {
+			tools = append(tools, struct{ name, use string }{"cosign", "verify the bundle signatures"})
+			break
+		}
+	}
+	for _, tool := range tools {
 		if _, err := lookPath(tool.name); err != nil {
 			return fmt.Errorf("%s is required to %s but was not found on PATH: %w", tool.name, tool.use, err)
 		}
